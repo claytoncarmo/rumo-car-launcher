@@ -36,6 +36,24 @@ class RadarsTest {
     }
 
     @Test
+    fun carSpeedUpdatesTheAlertBetweenFixes() {
+        val w = RadarWatch(500, marginKmh = 2)
+        w.update(lat0, lon0 + 100 * dLon, 90f, 58, listOf(radar))
+        val a = w.current!!
+        assertFalse(a.sound)
+        // O velocímetro passou para 65 antes da próxima posição: bipes na hora, mesma distância
+        val faster = w.withSpeed(a, 65)
+        assertTrue(faster.alarm)
+        assertTrue(faster.sound)
+        assertEquals(a.distanceM, faster.distanceM)
+        // Reduziu para 62: o vermelho fica, os bipes param (margem de 2)
+        val slower = w.withSpeed(faster, 62)
+        assertTrue(slower.alarm)
+        assertFalse(slower.sound)
+        assertEquals(a, w.withSpeed(slower, 58))
+    }
+
+    @Test
     fun speedMarginDelaysOnlyTheSound() {
         // Radar de 60 km/h com margem de 2: o vermelho começa em 61, os bipes só em 63
         val w = RadarWatch(500, marginKmh = 2)

@@ -134,6 +134,13 @@ class RadarWatch(zoneM: Int = RadarSettings.ZONE_DEFAULT, marginKmh: Int = Radar
         announced.clear()
     }
 
+    /**
+     * O mesmo aviso com outra velocidade (a distância é a da última posição). O velocímetro do carro chega várias vezes
+     * por segundo e na hora; o GPS, uma vez por segundo e com atraso: com o scanner lendo, o vermelho e os bipes mudam
+     * assim que o carro passa do limite ou reduz, sem esperar a próxima posição.
+     */
+    fun withSpeed(alert: RadarAlert, speedKmh: Int): RadarAlert = alertFor(alert.radar, alert.distanceM.toDouble(), speedKmh)
+
     private fun alertFor(r: Radar, d: Double, speedKmh: Int) = RadarAlert(r, d.toInt(), r.enforcesSpeed && speedKmh > r.limit, r.enforcesSpeed && speedKmh > r.limit + marginKmh)
 
     /** Lombada, pedágio e câmera de semáforo avisam mais perto: não há o que reduzir com tanta antecedência. */

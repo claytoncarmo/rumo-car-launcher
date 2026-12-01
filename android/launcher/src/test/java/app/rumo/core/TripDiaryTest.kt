@@ -82,17 +82,21 @@ class TripDiaryTest {
     }
 
     @Test
-    fun rangeAverageUsesAtLeastTwentyKmRead() {
+    fun rangeAverageUsesAtLeastTheChosenKmRead() {
         fun trip(km: Double, l: Double) = Trip(0, 0, 0, null, null, 0, km, l, 0, null, null)
+        val oldest = trip(10.0, 0.5)     // 20 km/L
         val older = trip(30.0, 3.0)      // 10 km/L
         val previous = trip(17.0, 1.0)   // 17 km/L
-        assertEquals(20.0, TripDiary.RANGE_MIN_KM, 0.0)
-        // Viagem atual com 1 km lido: soma a anterior (17) e a de antes (30) até passar de 20 km
-        assertEquals((1.0 + 17 + 30) / (0.2 + 1.0 + 3), TripDiary.rangeKmPerLiter(listOf(older, previous, trip(1.0, 0.2)))!!, 1e-9)
+        assertEquals(40.0, TripDiary.RANGE_MIN_KM, 0.0)
+        // Padrão de 40 km: atual com 1 km soma a anterior (17) e a de antes (30): 48 km, não chega à mais antiga
+        assertEquals((1.0 + 17 + 30) / (0.2 + 1.0 + 3), TripDiary.rangeKmPerLiter(listOf(oldest, older, previous, trip(1.0, 0.2)))!!, 1e-9)
+        // Distância escolhida nas configurações (20 km): atual com 1 km, soma a anterior e a de antes até passar de 20
+        val twenty = 20.0
+        assertEquals((1.0 + 17 + 30) / (0.2 + 1.0 + 3), TripDiary.rangeKmPerLiter(listOf(older, previous, trip(1.0, 0.2)), twenty)!!, 1e-9)
         // Atual com 3 km: 3 + 17 = 20, já basta
-        assertEquals(20.0 / 1.3, TripDiary.rangeKmPerLiter(listOf(older, previous, trip(3.0, 0.3)))!!, 1e-9)
+        assertEquals(20.0 / 1.3, TripDiary.rangeKmPerLiter(listOf(older, previous, trip(3.0, 0.3)), twenty)!!, 1e-9)
         // Atual com 25 km: só ela, inteira
-        assertEquals(25.0 / 2.0, TripDiary.rangeKmPerLiter(listOf(older, previous, trip(25.0, 2.0)))!!, 1e-9)
+        assertEquals(25.0 / 2.0, TripDiary.rangeKmPerLiter(listOf(older, previous, trip(25.0, 2.0)), twenty)!!, 1e-9)
         // Diário curto: usa o que tem; sem combustível lido, nada
         assertEquals(2.0 / 0.2, TripDiary.rangeKmPerLiter(listOf(trip(2.0, 0.2)))!!, 1e-9)
         assertNull(TripDiary.rangeKmPerLiter(listOf(trip(0.1, 0.01))))

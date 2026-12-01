@@ -225,6 +225,8 @@ class HomeState {
     var carView by mutableStateOf(0)
     /** Capacidade do tanque, em litros (para a autonomia). */
     var tankLiters by mutableStateOf(45)
+    /** Distância (km lidos) da média de consumo e da autonomia no cartão Viagem. */
+    var averageKm by mutableStateOf(TripDiary.RANGE_MIN_KM.toInt())
     /** Jeito de dirigir: nota de 0 (econômico) a 100 (agressivo) e o rótulo. */
     var drivingScore by mutableStateOf(0.0)
     var drivingLabel by mutableStateOf(DrivingLabel.ECONOMIC)
@@ -297,6 +299,7 @@ interface HomeActions {
     fun openCar(view: Int = 0)
     /** Capacidade do tanque, em litros. */
     fun setTankLiters(liters: Int)
+    fun setAverageKm(km: Int)
     fun carSearch()
     fun carChoose(device: ObdDevice)
     fun carForget()
@@ -327,10 +330,6 @@ interface HomeActions {
     fun probeBluetooth()
     /** Liga (por 5 min) ou para o registro do nível do tanque. */
     fun fuelLogToggle()
-    /** Teste dos tipos de som: toca o aviso com cada tipo e registra se a fonte de áudio do aparelho muda. */
-    fun probeSoundTypes()
-    /** Toca o aviso de radar e os bipes (do longe ao perto) por uns segundos; se o som falhar, mostra o erro. */
-    fun testSound()
     /** Distância (m) em que o aviso de radar começa; guardada nas preferências. */
     fun setRadarZone(meters: Int)
     /** Margem (km/h) acima do limite do radar antes do alerta sonoro; guardada nas preferências. */
@@ -349,6 +348,8 @@ private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 private val DATE = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", PT_BR)
 private val DOCK_WIDTH = 112.dp
 private const val VOLUME_DRAG_DP = 56
+/** Arrasto horizontal no cartão Viagem | Motor que troca a aba. */
+private const val CARD_SWIPE_DP = 56
 private const val VOLUME_HIDE_MS = 4_000L
 private const val VOLUME_REPEAT_AFTER_MS = 400L
 private const val VOLUME_REPEAT_MS = 160L
@@ -977,7 +978,31 @@ private fun MediaButton(icon: ImageVector, enabled: Boolean, modifier: Modifier,
 @Composable
 private fun TripCard(s: HomeState, a: HomeActions, modifier: Modifier) {
     val p = LocalPalette.current
-    Column(modifier.card(p).padding(start = 20.dp, end = 20.dp, bottom = 14.dp)) {
+    Column(
+        modifier.card(p)
+            // Arrastar o dedo troca a aba: para a esquerda, Motor; para a direita, Viagem (uma troca por gesto; o toque
+            // curto continua abrindo o diário ou a folha Carro)
+            .pointerInput(Unit) {
+                val threshold = CARD_SWIPE_DP.dp.toPx()
+                var total = 0f
+                var done = false
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        total = 0f
+                        done = false
+                    },
+                    onHorizontalDrag = { change, dx ->
+                        change.consume()
+                        total += dx
+                        if (!done && kotlin.math.abs(total) > threshold) {
+                            done = true
+                            a.cardPage(if (total < 0) 1 else 0)
+                        }
+                    },
+                )
+            }
+            .padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
+    ) {
         Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             CardTab("Viagem", s.cardPage == 0) { a.cardPage(0) }
             // Ponto no "Motor" quando a troca de óleo venceu ou está perto
@@ -1014,8 +1039,8 @@ private fun ColumnScope.TripPage(s: HomeState, a: HomeActions) {
     val o = s.obd
     val live = o.status == ObdStatus.LIVE
     val trip = if (live) s.trips.lastOrNull()?.takeIf { System.currentTimeMillis() - it.end < LIVE_TRIP_MS } else null
-    // Média de consumo de pelo menos os últimos 20 km lidos (a mesma da autonomia)
-    val average = remember(s.trips) { TripDiary.rangeKmPerLiter(s.trips) }
+    // Média de consumo de pelo menos os últimos km lidos escolhidos nas configurações (a mesma da autonomia)
+    val average = remember(s.trips, s.averageKm) { TripDiary.rangeKmPerLiter(s.trips, s.averageKm.toDouble()) }
     Column(Modifier.weight(1f).fillMaxWidth().clickable { a.openCar(1) }) {
         Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1040,7 +1065,7 @@ private fun ColumnScope.TripPage(s: HomeState, a: HomeActions) {
             if (live) {
                 Stat(trip?.let { formatKm(it.km * 1000) } ?: "--", "distância", Modifier.weight(1f))
                 Stat(trip?.let { formatDuration(it.engineSeconds * 1000L) } ?: "--", "tempo", Modifier.weight(1f))
-                // Autonomia: o que resta no tanque (suavizado) pela média de pelo menos os últimos 20 km lidos (a viagem
+                // Autonomia: o que resta no tanque (suavizado) pela média de pelo menos os últimos km lidos (a viagem
                 // atual, completada pelas anteriores enquanto ela é curta). O sensor do tanque é grosso: arredonda a 10 km
                 val tank = s.tankPct
                 val kml = average

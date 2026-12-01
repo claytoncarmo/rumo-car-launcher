@@ -41,6 +41,7 @@ import app.rumo.core.DataChange
 import app.rumo.core.DataStatus
 import app.rumo.core.RegionInfo
 import app.rumo.core.RadarSettings
+import app.rumo.core.TripDiary
 import app.rumo.core.installedIds
 import app.rumo.core.planChange
 import app.rumo.core.UpdateKind
@@ -381,10 +382,20 @@ private fun DiagnosticsSection(s: HomeState, a: HomeActions) {
     }
 }
 
-/** O carro: capacidade do tanque, para a autonomia no cartão Viagem. */
+/** O carro: capacidade do tanque e distância da média de consumo, para a média e a autonomia no cartão Viagem. */
 @Composable
 private fun CarSettingsSection(s: HomeState, a: HomeActions) {
     SectionCard("Carro") {
+        StepperRow(
+            title = "Distância da média de consumo",
+            detail = "A média do cartão Viagem (e a autonomia) usa pelo menos estes últimos km lidos pelo scanner: a viagem atual, " +
+                "completada pelas anteriores enquanto ela é curta. Mais km, média mais estável.",
+            value = "${s.averageKm} km",
+            canDecrease = s.averageKm > TripDiary.RANGE_KM_MIN,
+            canIncrease = s.averageKm < TripDiary.RANGE_KM_MAX,
+            onDecrease = { a.setAverageKm(s.averageKm - TripDiary.RANGE_KM_STEP) },
+            onIncrease = { a.setAverageKm(s.averageKm + TripDiary.RANGE_KM_STEP) },
+        )
         StepperRow(
             title = "Capacidade do tanque",
             detail = "Para a autonomia no cartão Viagem: o que resta no tanque (lido pelo scanner OBD2) pela média de consumo da viagem.",
@@ -429,21 +440,8 @@ private fun RadarSection(s: HomeState, a: HomeActions) {
                 a.setRadarZone(RadarSettings.ZONE_DEFAULT)
                 a.setRadarMargin(RadarSettings.MARGIN_DEFAULT)
             }
-            PillButton("Testar o som (7 s)", enabled = true, primary = false) { a.testSound() }
         }
         Txt("Padrão: ${RadarSettings.ZONE_DEFAULT} m e ${RadarSettings.MARGIN_DEFAULT} km/h de margem.", 14, color = p.text3)
-        // Teste dos tipos de som: qual tipo o firmware só mistura por cima do FM (os bipes de hoje trocam a fonte a cada bipe)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                Txt("Teste dos tipos de som", 18, weight = FontWeight.SemiBold)
-                Txt(
-                    "Com o FM tocando: o aviso e três bipes com cinco tipos de som, um de cada vez (a tela diz qual). Diga qual " +
-                        "soou limpo por cima do FM; o alertas.log diz se a fonte de áudio mudou com cada um.",
-                    14, color = p.text2, maxLines = 4,
-                )
-            }
-            PillButton("Testar tipos", enabled = true, primary = false) { a.probeSoundTypes() }
-        }
     }
 }
 

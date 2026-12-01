@@ -138,7 +138,7 @@ body.kiosk .frame{border-radius:0;box-shadow:none}
   box-shadow:inset 0 0 0 1px var(--line)}
 .map-card{grid-area:map;cursor:pointer}
 .media-card{grid-area:media;cursor:pointer}
-.stack-card{grid-area:stack}
+.stack-card{grid-area:stack;touch-action:pan-y}
 .home.enter .card{animation:cardIn .5s cubic-bezier(.2,.7,.2,1) both}
 .home.enter .card:nth-child(2){animation-delay:.06s}
 .home.enter .card:nth-child(3){animation-delay:.12s}
@@ -1190,7 +1190,7 @@ const PROFILES = { '1024': { w: 1024, h: 600 }, '1280': { w: 1280, h: 720 }, '20
    ================================================================ */
 const ZONE = { min: 100, max: 1000, step: 50, def: 300 };
 const MARGIN = { min: 0, max: 10, def: 0 };
-const DEFAULTS = { theme: 'auto', profile: '1280', radarDist: ZONE.def, radarMargin: MARGIN.def, tankL: 45 };
+const DEFAULTS = { theme: 'auto', profile: '1280', radarDist: ZONE.def, radarMargin: MARGIN.def, tankL: 45, avgKm: 40 };
 const settings = Object.assign({}, DEFAULTS, store.get('settings', {}));
 settings.radarDist = clamp(Math.round(+settings.radarDist || ZONE.def), ZONE.min, ZONE.max);
 settings.radarMargin = clamp(Math.round(+settings.radarMargin || 0), MARGIN.min, MARGIN.max);
@@ -1598,10 +1598,11 @@ function updateTrip() {
   const v = o ? o.speed : ss.v, over = v >= 3 && v > ss.lim;
   const sp = $('#tvSpeed'); sp.textContent = v; sp.classList.toggle('hot', over);
   $('#tvFuel').hidden = !o;
-  // Média de consumo de pelo menos os últimos 20 km lidos (a viagem atual, completada pelas anteriores enquanto ela é
-  // curta): a mesma da autonomia
+  // Média de consumo de pelo menos os últimos km lidos escolhidos nas configurações (padrão 40; a viagem atual,
+  // completada pelas anteriores enquanto ela é curta): a mesma da autonomia
+  const minKm = +settings.avgKm || 40;
   let avgKm = car.dKm, avgL = car.dL;
-  for (const t of car.trips) { if (avgKm >= 20) break; avgKm += t.km; avgL += t.l; }
+  for (const t of car.trips) { if (avgKm >= minKm) break; avgKm += t.km; avgL += t.l; }
   const kml = avgL > 0.05 ? avgKm / avgL : null;
   if (o) {
     ecoTick(o);
@@ -2511,6 +2512,7 @@ function settingsMain() {
       <div><button class="btn-pill press" data-act="radar-default" ${isDef ? 'disabled' : ''}>Restaurar o padrão</button></div>
       <p class="note">Padrão: ${ZONE.def} m e ${MARGIN.def} km/h de margem.</p>
       <h3 style="margin-top:8px">Carro</h3>
+      <div class="srow"><div><b>Distância da média de consumo</b><small>A média do cartão Viagem (e a autonomia) usa pelo menos estes últimos km lidos pelo scanner: a viagem atual, completada pelas anteriores enquanto ela é curta. Mais km, média mais estável.</small></div>${stepper('avgkm', `${settings.avgKm || 40} km`, (settings.avgKm || 40) > 5, (settings.avgKm || 40) < 200)}</div>
       <div class="srow"><div><b>Capacidade do tanque</b><small>Para a autonomia no cartão Viagem: o que resta no tanque (lido pelo scanner OBD2) pela média de consumo da viagem.</small></div>${stepper('tank', `${settings.tankL} L`, settings.tankL > 20, settings.tankL < 120)}</div>
     </div>
     <div class="st-col"><div class="scard"><h3>Sistema</h3>
@@ -2684,6 +2686,8 @@ const ACT = {
   'st-tab': el => { state.settingsTab = el.dataset.tab; state.armed = null; renderSheet(); },
   'zone-dec': () => { settings.radarDist = Math.max(ZONE.min, settings.radarDist - ZONE.step); applySettings(); renderSheet(); },
   'zone-inc': () => { settings.radarDist = Math.min(ZONE.max, settings.radarDist + ZONE.step); applySettings(); renderSheet(); },
+  'avgkm-dec': () => { settings.avgKm = Math.max(5, (settings.avgKm || 40) - 5); applySettings(); renderSheet(); },
+  'avgkm-inc': () => { settings.avgKm = Math.min(200, (settings.avgKm || 40) + 5); applySettings(); renderSheet(); },
   'tank-dec': () => { settings.tankL = Math.max(20, settings.tankL - 1); applySettings(); renderSheet(); },
   'tank-inc': () => { settings.tankL = Math.min(120, settings.tankL + 1); applySettings(); renderSheet(); },
   'margin-dec': () => { settings.radarMargin = Math.max(MARGIN.min, settings.radarMargin - 1); applySettings(); renderSheet(); },
@@ -2774,18 +2778,24 @@ stage.addEventListener('pointerdown', e => {
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => stage.addEventListener(ev, () => { clearTimeout(volRep); volRep = null; }, true));
 
-/* Arrastar o dedo no menu da esquerda para a direita abre o volume; toque longo numa favorita abre o menu dela */
-let drag = null, lp = null;
+/* Arrastar o dedo no menu da esquerda para a direita abre o volume; no cartão Viagem | Motor troca a aba; toque longo
+   numa favorita abre o menu dela */
+let drag = null, lp = null, swipe = null;
 stage.addEventListener('pointerdown', e => {
   if (e.target.closest('#dock')) drag = { x: e.clientX, opened: false };
+  if (e.target.closest('#stackCard')) swipe = { x: e.clientX, done: false };
   const fav = e.target.closest('.fav[data-fav]');
   if (fav) lp = { x: e.clientX, y: e.clientY, t: setTimeout(() => { lp = null; suppressUntil = Date.now() + 500; state.favMenu = +fav.dataset.fav; renderRadioRight(); }, 600) };
 });
 stage.addEventListener('pointermove', e => {
   if (drag && !drag.opened && (e.clientX - drag.x) / stageScale > 56) { drag.opened = true; suppressUntil = Date.now() + 400; closeMenus(); openVol(); }
+  if (swipe && !swipe.done && Math.abs(e.clientX - swipe.x) / stageScale > 56) {
+    swipe.done = true; suppressUntil = Date.now() + 400;
+    state.cardPage = e.clientX < swipe.x ? 1 : 0; store.set('cardPage', state.cardPage); renderStack();
+  }
   if (lp && Math.hypot(e.clientX - lp.x, e.clientY - lp.y) > 10) { clearTimeout(lp.t); lp = null; }
 });
-['pointerup', 'pointercancel'].forEach(ev => stage.addEventListener(ev, () => { drag = null; if (lp) { clearTimeout(lp.t); lp = null; } }));
+['pointerup', 'pointercancel'].forEach(ev => stage.addEventListener(ev, () => { drag = null; swipe = null; if (lp) { clearTimeout(lp.t); lp = null; } }));
 
 /* Controles do protótipo (fora da tela) */
 function toggleKiosk(on) { document.body.classList.toggle('kiosk', on); layoutStage(); }

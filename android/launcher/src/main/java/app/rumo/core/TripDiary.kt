@@ -158,8 +158,11 @@ class TripDiary(trips: List<Trip> = emptyList()) {
             return if (liters < 0.05) null else km / liters
         }
 
-        /** Mínimo de km lidos para a média da autonomia. */
-        const val RANGE_MIN_KM = 20.0
+        /** Mínimo de km lidos para a média de consumo e a autonomia (padrão; o dono escolhe em Configurações › Carro). */
+        const val RANGE_MIN_KM = 40.0
+        const val RANGE_KM_MIN = 5
+        const val RANGE_KM_MAX = 200
+        const val RANGE_KM_STEP = 5
 
         /** Totais das viagens que começaram entre [from] (inclusive) e [until] (exclusive). */
         fun summary(trips: List<Trip>, from: Long, until: Long): TripSummary {

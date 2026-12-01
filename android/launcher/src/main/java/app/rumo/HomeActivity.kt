@@ -11,7 +11,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Build
 import android.net.ConnectivityManager
@@ -222,8 +221,6 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 loggedOwner = name
                 radioLog("sourceinfo: \"$name\"")
             }
-            // Teste dos tipos de som: guarda cada troca de fonte durante o tipo que está tocando
-            probeSources?.let { if (it.lastOrNull() != name) it += name }
             applyAudioOwner(name)
         }
     }
@@ -353,6 +350,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         obd.fuelFactor = state.obdFuelFactor
         state.cardPage = prefs.getInt(PREF_CARD_PAGE, 0).coerceIn(0, 1)
         state.tankLiters = prefs.getInt(PREF_TANK_LITERS, TANK_DEFAULT_L).coerceIn(TANK_MIN_L, TANK_MAX_L)
+        state.averageKm = averageKm(prefs.getInt(PREF_AVERAGE_KM, TripDiary.RANGE_MIN_KM.toInt()))
         state.oilPlan = loadOilPlan()
         odometerKnown = prefs.contains(PREF_ODO_KM)
         odometer = Odometer(
@@ -1433,74 +1431,6 @@ class HomeActivity : ComponentActivity(), HomeActions {
         state.sheet = Sheet.SETTINGS
     }
 
-    @Volatile private var soundTesting = false
-    /** Teste dos tipos de som em andamento: as fontes que o sourceinfo informou durante o tipo atual. */
-    private var probeSources: MutableList<String>? = null
-
-    /**
-     * Teste dos tipos de som (diagnóstico): o app do online toca o aviso e três bipes com cada tipo de som do Android, um
-     * depois do outro, e o registro diz se a fonte de áudio do aparelho mudou com cada um. Com o FM tocando: o tipo que
-     * não troca a fonte é o que só soa por cima do FM (os bipes de hoje, tipo navegação, trocam a cada bipe).
-     */
-    override fun probeSoundTypes() {
-        if (soundTesting) return
-        if (!remoteAlerts()) {
-            state.toast = "O teste usa o app do rádio online: abra a aba Online uma vez e tente de novo"
-            return
-        }
-        soundTesting = true
-        lifecycleScope.launch {
-            try {
-                alertLog.add("tipos de som: início, fonte ${state.source} ${alerts.audioState()}")
-                PROBE_USAGES.forEachIndexed { i, (usage, name) ->
-                    state.toast = "Tipo ${i + 1} de ${PROBE_USAGES.size}: $name"
-                    noteAlertStart()
-                    val seen = mutableListOf<String>()
-                    probeSources = seen
-                    webPlayer.probe(usage)
-                    delay(PROBE_LISTEN_MS)
-                    probeSources = null
-                    alertLog.add(
-                        "tipos de som: $name → fonte " +
-                            if (seen.isEmpty()) "não mudou" else "mudou: " + seen.joinToString(" → ") { "\"$it\"" },
-                    )
-                    resumeFmAfterAlert(CHIME_RESUME_MS)
-                    delay(PROBE_GAP_MS)
-                }
-            } finally {
-                probeSources = null
-                soundTesting = false
-            }
-            state.toast = "Teste dos tipos de som pronto: qual soou limpo? (resultado no alertas.log)"
-        }
-    }
-
-    /** Aviso de entrada e bipes do longe ao perto (a cada 0,5 s, 7 s no total), só para ouvir se o som sai. */
-    override fun testSound() {
-        if (soundTesting) return
-        soundTesting = true
-        alertLog.add("teste do som: iniciado ${alerts.audioState()}")
-        lifecycleScope.launch {
-            try {
-                state.toast = "Teste do som: o aviso e os bipes, do longe ao perto"
-                alerts.lastError = null
-                // Pelo mesmo caminho dos avisos de verdade (com o online tocando, pelo app dele)
-                chime()
-                delay(1500)
-                for (i in 0..SOUND_TEST_STEPS) {
-                    alarm(i.toFloat() / SOUND_TEST_STEPS)
-                    delay(SOUND_TEST_STEP_MS)
-                }
-            } finally {
-                alarm(null)
-                soundTesting = false
-            }
-            delay(400)
-            val error = alerts.lastError
-            state.toast = if (error == null) "O som saiu? Se não, o aparelho não tocou: veja o volume" else "O som falhou: $error"
-        }
-    }
-
     override fun setRadarZone(meters: Int) {
         val zone = RadarSettings.zone(meters)
         state.radarZoneM = zone
@@ -1691,6 +1621,13 @@ class HomeActivity : ComponentActivity(), HomeActions {
         prefs.edit().putInt(PREF_TANK_LITERS, state.tankLiters).apply()
     }
 
+    override fun setAverageKm(km: Int) {
+        state.averageKm = averageKm(km)
+        prefs.edit().putInt(PREF_AVERAGE_KM, state.averageKm).apply()
+    }
+
+    private fun averageKm(km: Int) = km.coerceIn(TripDiary.RANGE_KM_MIN, TripDiary.RANGE_KM_MAX)
+
     override fun carSearch() {
         if ((state.gps.speedKmh ?: 0) >= PARKED_BELOW_KMH) {
             state.toast = "Procurar o scanner só com o carro parado"
@@ -1843,6 +1780,15 @@ class HomeActivity : ComponentActivity(), HomeActions {
         if (state.gps.speedKmh != carSpeed) {
             state.gps = state.gps.copy(speedKmh = carSpeed)
             state.over = overSpeed.update(carSpeed, state.road?.limit)
+            // Na zona de um radar: o vermelho e os bipes seguem o velocímetro na hora, sem esperar a próxima posição do GPS
+            state.radar?.let { cur ->
+                val updated = radars.withSpeed(cur, v.toInt())
+                if (updated != cur) {
+                    state.radar = updated
+                    logRadar(updated, false, v.toInt())
+                    alarm(updated.takeIf { it.sound }?.closeness(radars.zoneM))
+                }
+            }
         }
         val dt = if (drivingAt == 0L) 0.0 else (now - drivingAt) / 1000.0
         drivingAt = now
@@ -2580,7 +2526,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private fun drive(info: GpsInfo, lat: Double, lon: Double) {
         val speed = info.speedKmh ?: 0
         driveJob = lifecycleScope.launch {
-            val (road, radar, entered) = withContext(drive) {
+            val (road, found, entered) = withContext(drive) {
                 val d = data
                 if (d == null) {
                     Triple<RoadMatch?, RadarAlert?, Boolean>(null, null, false)
@@ -2591,19 +2537,18 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 }
             }
             if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return@launch
+            // A velocidade do carro pode ter mudado enquanto a posição era calculada: vale a mais nova
+            val radar = found?.let { a -> carSpeedFresh()?.let { radars.withSpeed(a, it) } ?: a }
             state.road = road
             state.radar = radar
             state.over = overSpeed.update(info.speedKmh, road?.limit)
             // Bipes de um radar ainda tocando: o aviso de entrada do seguinte tocaria por cima deles
             val wasBeeping = loggedBeeps
             logRadar(radar, entered, speed)
-            // Durante o teste do som, a posição do GPS não pode calar os bipes de mentira
-            if (!soundTesting) {
-                if (entered && radar?.radar?.chimes == true) {
-                    if (wasBeeping) alertLog.add("aviso: não tocou (bipes do radar anterior tocando)") else chime()
-                }
-                alarm(radar?.takeIf { it.sound }?.closeness(radars.zoneM))
+            if (entered && radar?.radar?.chimes == true) {
+                if (wasBeeping) alertLog.add("aviso: não tocou (bipes do radar anterior tocando)") else chime()
             }
+            alarm(radar?.takeIf { it.sound }?.closeness(radars.zoneM))
             // Chegou uma posição enquanto esta era calculada: calcula a mais recente (se o GPS ainda estiver bom)
             val next = pendingFix
             pendingFix = null
@@ -2760,17 +2705,6 @@ class HomeActivity : ComponentActivity(), HomeActions {
         const val CHIME_RESUME_MS = 900L
         /** Intervalo mínimo entre dois avisos de entrada. */
         const val CHIME_MIN_GAP_MS = 4_000L
-        /** Teste dos tipos de som: cada tipo, na ordem, com o nome que aparece na tela e no registro. */
-        val PROBE_USAGES = listOf(
-            AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE to "navegação (o de hoje)",
-            AudioAttributes.USAGE_NOTIFICATION to "notificação",
-            AudioAttributes.USAGE_ALARM to "alarme",
-            AudioAttributes.USAGE_ASSISTANCE_SONIFICATION to "sistema",
-            AudioAttributes.USAGE_NOTIFICATION_RINGTONE to "toque",
-        )
-        /** Quanto ouvir a fonte depois de cada tipo, e a pausa até o próximo (o FM volta). */
-        const val PROBE_LISTEN_MS = 3_500L
-        const val PROBE_GAP_MS = 3_000L
         // Depois que os bipes param: espera antes de devolver o FM (acima do limite, os bipes ligam e desligam; cada troca
         // do FM para o app do online e de volta é uma troca de fonte do aparelho, audível)
         const val ALARM_RESUME_MS = 1_500L
@@ -2792,6 +2726,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
         const val PREF_OIL_LAST_KM = "oil_last_km"
         const val PREF_OIL_VISCOSITY = "oil_viscosity"
         const val PREF_TANK_LITERS = "tank_liters"
+        /** Km lidos da média de consumo e da autonomia. */
+        const val PREF_AVERAGE_KM = "average_km"
         /** Maior leitura crua do nível do tanque (o batente da boia): o "cheio" do sensor. */
         const val PREF_TANK_RAW_FULL = "tank_raw_full"
         /** Leituras do tanque da janela (para voltar ao ligar o carro). */
@@ -2825,8 +2761,6 @@ class HomeActivity : ComponentActivity(), HomeActions {
         /** As configurações da home só abrem abaixo desta velocidade. */
         const val PARKED_BELOW_KMH = 5
         const val PROGRESS_EVERY_MS = 250L
-        const val SOUND_TEST_STEPS = 10
-        const val SOUND_TEST_STEP_MS = 500L
         /** Hora (ms) da última consulta de versão nova que deu certo, e a versão achada (formato do rumo.json). */
         const val PREF_UPDATE_CHECKED = "update_checked_at"
         const val PREF_UPDATE_FOUND = "update_found"
