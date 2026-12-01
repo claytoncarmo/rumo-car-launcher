@@ -450,6 +450,19 @@ private fun RadarSection(s: HomeState, a: HomeActions) {
             }
         }
         Txt("Padrão: ${RadarSettings.ZONE_DEFAULT} m e ${RadarSettings.MARGIN_DEFAULT} km/h de margem.", 14, color = p.text3)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Txt("Bipes com o Android Auto", 18, weight = FontWeight.SemiBold)
+                Txt(
+                    "Com o Rumo fora da tela, os bipes de acima do limite do radar continuam, pela velocidade do GPS (o aviso de " +
+                        "entrada só toca com o Rumo na tela). Desligue se o navegador do telefone já avisa os radares.",
+                    14, color = p.text2, maxLines = 4,
+                )
+            }
+            PillButton(if (s.radarBackground) "Ligado" else "Desligado", enabled = true, primary = s.radarBackground) {
+                a.setRadarBackground(!s.radarBackground)
+            }
+        }
     }
 }
 

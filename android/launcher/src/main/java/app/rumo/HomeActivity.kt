@@ -55,6 +55,7 @@ import app.rumo.device.RadioControl
 import app.rumo.device.BluetoothProbe
 import app.rumo.device.BackgroundSoundTestService
 import app.rumo.device.CrashReport
+import app.rumo.device.RadarBackgroundService
 import app.rumo.device.ObdDevice
 import app.rumo.core.Maintenance
 import app.rumo.core.Odometer
@@ -344,6 +345,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         lifecycleScope.launch { state.myPoints = withContext(drive) { minePointsLoaded() } }
         state.radarZoneM = RadarSettings.zone(prefs.getInt(PREF_RADAR_ZONE, RadarSettings.ZONE_DEFAULT))
         state.radarMarginKmh = RadarSettings.margin(prefs.getInt(PREF_RADAR_MARGIN, RadarSettings.MARGIN_DEFAULT))
+        state.radarBackground = prefs.getBoolean(PREF_RADAR_BACKGROUND, true)
         radars.zoneM = state.radarZoneM
         radars.marginKmh = state.radarMarginKmh
         state.radioMuted = prefs.getBoolean(PREF_RADIO_MUTED, false)
@@ -465,6 +467,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
         startObd()
         maintNotice()
         alertLog.add("tela: Rumo na tela (${state.appVersion}) ${alerts.audioState()}")
+        // Na tela, os avisos são da tela: os bipes fora da tela param
+        RadarBackgroundService.stop()
         gps.start()
         watchNetwork()
         // A pasta Rumo pode ter sido copiada com o Rumo fora da tela
@@ -499,7 +503,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }
     }
 
-    // Alertas só com o Rumo na tela: com o Android Auto aberto, nada toca
+    // Fora da tela, só os bipes de radar continuam (serviço com o GPS, se ligados nas configurações)
     override fun onStop() {
         prefs.edit().putBoolean(PREF_SESSION_OPEN, false).apply()
         scanCancelled = true
@@ -525,9 +529,25 @@ class HomeActivity : ComponentActivity(), HomeActions {
         cancelObdSearch?.invoke()
         state.radar = null
         loggedGps = null
-        alertLog.add("tela: Rumo saiu da tela (sem GPS e sem alertas até voltar)")
+        startRadarBackground()
+        alertLog.add("tela: Rumo saiu da tela")
         alertLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
         super.onStop()
+    }
+
+    /**
+     * Bipes de radar com o Rumo fora da tela (o Android Auto na frente): um serviço em primeiro plano com o GPS, os
+     * radares e os bipes de "acima do limite"; para quando o Rumo volta à tela. Sem os dados do mapa, não há radar.
+     */
+    private fun startRadarBackground() {
+        if (!state.radarBackground || isChangingConfigurations) return
+        val d = data ?: return
+        if (d.radars.isEmpty()) return
+        try {
+            RadarBackgroundService.start(this, RadarBackgroundService.Config({ d.radars }, state.radarZoneM, state.radarMarginKmh, alertLog::add))
+        } catch (e: Exception) {
+            alertLog.add("[fora da tela] os bipes não ligaram: $e")
+        }
     }
 
     /** Acompanha se há rede, para a aba Atualizações consultar de novo quando a conexão volta. */
@@ -1438,6 +1458,11 @@ class HomeActivity : ComponentActivity(), HomeActions {
         state.radarZoneM = zone
         radars.zoneM = zone
         prefs.edit().putInt(PREF_RADAR_ZONE, zone).apply()
+    }
+
+    override fun setRadarBackground(on: Boolean) {
+        state.radarBackground = on
+        prefs.edit().putBoolean(PREF_RADAR_BACKGROUND, on).apply()
     }
 
     override fun setRadarMargin(kmh: Int) {
@@ -2699,6 +2724,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
         const val SNAP_MOVE_M = 12.0
         const val PREF_RADAR_ZONE = "radar_zone_m"
         const val PREF_RADAR_MARGIN = "radar_margin_kmh"
+        /** Bipes de radar com o Rumo fora da tela. */
+        const val PREF_RADAR_BACKGROUND = "radar_background"
         const val PREF_THEME = "theme"
         /** Quanto esperar o "Reiniciar" aparecer no menu de energia antes de avisar que não achou. */
         const val POWER_MENU_WAIT_MS = 7_000L

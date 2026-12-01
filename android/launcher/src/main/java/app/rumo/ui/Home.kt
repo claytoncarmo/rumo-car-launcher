@@ -206,6 +206,8 @@ class HomeState {
     /** Avisos de radar: distância (m) em que começam e margem (km/h) acima do limite do radar antes de alertar. */
     var radarZoneM by mutableIntStateOf(RadarSettings.ZONE_DEFAULT)
     var radarMarginKmh by mutableIntStateOf(RadarSettings.MARGIN_DEFAULT)
+    /** Bipes de radar também com o Rumo fora da tela (Android Auto na frente), só com o GPS. */
+    var radarBackground by mutableStateOf(true)
     /** Menu da engrenagem aberto (configurações da home ou do Android). */
     var settingsMenu by mutableStateOf(false)
     /**
@@ -336,6 +338,7 @@ interface HomeActions {
     fun setRadarZone(meters: Int)
     /** Margem (km/h) acima do limite do radar antes do alerta sonoro; guardada nas preferências. */
     fun setRadarMargin(kmh: Int)
+    fun setRadarBackground(on: Boolean)
     /** Guarda um ponto no lugar de [spot] (radar, lombada…); [bothWays] ignora o sentido do carro. */
     fun addPoint(spot: MarkSpot, kind: Int, limit: Int, bothWays: Boolean)
     /** Apaga o ponto [index] da lista dos pontos do usuário. */
