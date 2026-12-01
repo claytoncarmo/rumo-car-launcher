@@ -363,6 +363,14 @@ private fun DiagnosticsSection(s: HomeState, a: HomeActions) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PillButton("Teste do Bluetooth (OBD2)", enabled = true, primary = false) { a.probeBluetooth() }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PillButton("Teste do som com o Android Auto (1 min)", enabled = true, primary = false) { a.probeBackgroundSound() }
+        }
+        Txt(
+            "Som com o Android Auto: o Rumo abre o Android Auto; ponha música no telefone. Em 20 s e em 40 s tocam o aviso " +
+                "e os bipes. Diga o que ouviu (misturou, cortou a música ou nada); o registro vai para Rumo/aa-sound-test.log.",
+            14, color = p.text3, maxLines = 3,
+        )
         // Registro do tanque: o nível lido em toda rodada do scanner (várias por segundo) por 5 min
         val until = s.fuelLogEndsAt
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

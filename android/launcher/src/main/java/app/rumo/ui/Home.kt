@@ -328,6 +328,8 @@ interface HomeActions {
     fun cardPage(page: Int)
     /** Teste do Bluetooth: adaptador, procura e, com um scanner OBD2 à vista, pareamento e leitura (obd-bluetooth-test.txt). */
     fun probeBluetooth()
+    /** Teste do som com o Android Auto: o aviso e os bipes tocados por um serviço com o ZLINK na frente (aa-sound-test.log). */
+    fun probeBackgroundSound()
     /** Liga (por 5 min) ou para o registro do nível do tanque. */
     fun fuelLogToggle()
     /** Distância (m) em que o aviso de radar começa; guardada nas preferências. */

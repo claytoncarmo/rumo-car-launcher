@@ -53,6 +53,7 @@ import app.rumo.core.fineStep
 import app.rumo.core.formatRadioFreq
 import app.rumo.device.RadioControl
 import app.rumo.device.BluetoothProbe
+import app.rumo.device.BackgroundSoundTestService
 import app.rumo.device.CrashReport
 import app.rumo.device.ObdDevice
 import app.rumo.core.Maintenance
@@ -313,6 +314,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         val restoreNote = applyPendingRestore()
         // Fechou com erro: o relatório vai para a pasta Rumo e o pendrive, com os últimos comandos do rádio
         CrashReport.install(this)
+        BackgroundSoundTestService.reportUnfinished(this)
         // Sessão anterior que não passou pelo onStop: o processo foi encerrado com o Rumo na tela
         val endedOutside = prefs.getBoolean(PREF_SESSION_OPEN, false)
         // Primeiro da fila do registro: guarda o da sessão anterior e começa um arquivo novo
@@ -1577,6 +1579,29 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }
     }
 
+    /**
+     * Teste do som com o Android Auto: um serviço em primeiro plano toca o aviso e os bipes duas vezes com o ZLINK na
+     * frente e anota a fonte de áudio, o GPS e se o Rumo continuou vivo (aa-sound-test.log). O Rumo abre o ZLINK sozinho.
+     */
+    override fun probeBackgroundSound() {
+        if (BackgroundSoundTestService.active) {
+            state.toast = "O teste do som com o Android Auto já está rodando"
+            return
+        }
+        try {
+            BackgroundSoundTestService.start(this)
+        } catch (e: Exception) {
+            state.toast = "O teste não começou: $e"
+            return
+        }
+        state.sheet = Sheet.NONE
+        state.toast = "Ponha música no Android Auto: em 20 s e em 40 s tocam o aviso e os bipes"
+        lifecycleScope.launch {
+            delay(BG_TEST_OPEN_ZLINK_MS)
+            openZlink()
+        }
+    }
+
     override fun probeBluetooth() {
         if (probeJob?.isActive == true) return
         val needed = buildList {
@@ -2747,6 +2772,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
         const val OBD_BEAT_MS = 30_000L
         /** Os registros vão para o pendrive no máximo este tempo depois de cada anotação nova. */
         const val LOG_COPY_MS = 30_000L
+        /** Teste do som com o Android Auto: tempo para ler o aviso antes de o ZLINK abrir. */
+        const val BG_TEST_OPEN_ZLINK_MS = 2_500L
         /** Duração do registro do tanque. */
         const val FUEL_LOG_MS = 5 * 60_000L
         const val PREF_ODO_KM = "odometer_km"
