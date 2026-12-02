@@ -45,6 +45,9 @@ android {
             ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
         }
     }
+    // No celular, o player do rádio online (o mesmo serviço do app à parte) vem dentro do Rumo: o motivo do app à parte
+    // (o firmware do multimídia encerra quem tocou mídia na troca de fonte) não existe lá
+    sourceSets["phone"].java.srcDir("../webradio/src/main/java")
 
     // Chave fixa do projeto (guardada como segredo do CI): as versões novas instalam por cima das antigas
     signingConfigs {
@@ -105,6 +108,10 @@ dependencies {
     // Mapa vetorial offline (PMTiles desde a 11.7). A linha 11 usa OpenGL ES 3 (o Mali-T720 tem 3.1);
     // a 13 passou a usar Vulkan por padrão.
     implementation("org.maplibre.gl:android-sdk:11.13.5")
+    // Player do rádio online embutido na versão de celular (a mesma versão do app à parte)
+    val media3 = "1.5.1"
+    "phoneImplementation"("androidx.media3:media3-exoplayer:$media3")
+    "phoneImplementation"("androidx.media3:media3-exoplayer-hls:$media3")
 
     testImplementation("junit:junit:4.13.2")
     // O org.json do Android é só um molde nos testes de JVM; com este os manifestos podem ser lidos neles

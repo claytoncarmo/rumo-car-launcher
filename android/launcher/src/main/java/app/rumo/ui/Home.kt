@@ -992,6 +992,10 @@ private fun MediaButton(icon: ImageVector, enabled: Boolean, modifier: Modifier,
 @Composable
 private fun TripCard(s: HomeState, a: HomeActions, modifier: Modifier) {
     val p = LocalPalette.current
+    // Sem o scanner lendo o carro, a aba Motor ficaria vazia: some, e o cartão fica na Viagem (a escolha do dono volta
+    // quando o scanner voltar a ler)
+    val motor = s.obd.status == ObdStatus.LIVE
+    val page = if (motor) s.cardPage else 0
     Column(
         modifier.card(p)
             // Arrastar o dedo troca a aba: para a esquerda, Motor; para a direita, Viagem (uma troca por gesto; o toque
@@ -1008,7 +1012,7 @@ private fun TripCard(s: HomeState, a: HomeActions, modifier: Modifier) {
                     onHorizontalDrag = { change, dx ->
                         change.consume()
                         total += dx
-                        if (!done && kotlin.math.abs(total) > threshold) {
+                        if (!done && kotlin.math.abs(total) > threshold && s.obd.status == ObdStatus.LIVE) {
                             done = true
                             a.cardPage(if (total < 0) 1 else 0)
                         }
@@ -1018,12 +1022,14 @@ private fun TripCard(s: HomeState, a: HomeActions, modifier: Modifier) {
             .padding(start = 20.dp, end = 20.dp, bottom = 14.dp),
     ) {
         Row(Modifier.height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            CardTab("Viagem", s.cardPage == 0) { a.cardPage(0) }
-            // Ponto no "Motor" quando a troca de óleo venceu ou está perto
-            val oil = s.oilPlan?.let { Maintenance.status(it, s.odometerKm, java.time.LocalDate.now()) }
-            CardTab("Motor", s.cardPage == 1, dot = oil != null && (oil.due || oil.soon)) { a.cardPage(1) }
+            CardTab("Viagem", page == 0) { a.cardPage(0) }
+            if (motor) {
+                // Ponto no "Motor" quando a troca de óleo venceu ou está perto
+                val oil = s.oilPlan?.let { Maintenance.status(it, s.odometerKm, java.time.LocalDate.now()) }
+                CardTab("Motor", page == 1, dot = oil != null && (oil.due || oil.soon)) { a.cardPage(1) }
+            }
         }
-        if (s.cardPage == 1) MotorPage(s, a) else TripPage(s, a)
+        if (page == 1) MotorPage(s, a) else TripPage(s, a)
     }
 }
 

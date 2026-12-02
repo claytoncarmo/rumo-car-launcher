@@ -490,7 +490,7 @@ internal fun StepperRow(
     val p = LocalPalette.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Txt(title, 22, weight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Txt(title, 22, weight = FontWeight.SemiBold, maxLines = 2, lineHeight = 1.1f, modifier = Modifier.weight(1f))
             RoundStepButton(Icons.minus, canDecrease, onDecrease)
             Txt(value, 26, weight = FontWeight.Bold, numeric = true, align = TextAlign.Center, modifier = Modifier.width(120.dp))
             RoundStepButton(Icons.plus, canIncrease, onIncrease)

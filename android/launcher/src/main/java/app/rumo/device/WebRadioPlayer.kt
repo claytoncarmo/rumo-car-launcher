@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.Parcel
 import android.os.Process
 import androidx.core.content.pm.PackageInfoCompat
+import app.rumo.BuildConfig
 import app.rumo.core.WebStation
 import app.rumo.core.WebStatus
 import app.rumo.shared.WebRadioProtocol as P
@@ -23,6 +24,9 @@ data class WebPlayback(val stationId: String?, val status: WebStatus, val title:
  * Controle do player do rádio online, que mora no app à parte `app.rumo.webradio` ([P]): quando outra fonte pega o
  * som, o firmware encerra aquele app e não o Rumo. Thread principal. Liga no serviço na primeira vez que precisa;
  * comandos pedidos antes de ligar esperam a ligação. [onChange] recebe cada mudança.
+ *
+ * Na versão de celular o mesmo serviço vem dentro do Rumo ([BUNDLED]): a conversa é a mesma, com o próprio pacote, e só
+ * se liga nele para tocar (os avisos de radar saem do Rumo).
  */
 class WebRadioPlayer(context: Context, private val onChange: (WebPlayback) -> Unit) {
     private val ctx = context.applicationContext
@@ -81,7 +85,7 @@ class WebRadioPlayer(context: Context, private val onChange: (WebPlayback) -> Un
 
     /** Liga de novo já, se a ligação caiu e o Rumo está na tela (um aviso espera por ela). */
     fun reconnectNow() {
-        if (keep && remote == null) {
+        if (keep && remote == null && !BUNDLED) {
             if (connection != null && !creates) unbind()
             if (connection == null && installed) connect()
         }
@@ -93,7 +97,7 @@ class WebRadioPlayer(context: Context, private val onChange: (WebPlayback) -> Un
      */
     fun attach() {
         keep = true
-        if (installedVersion(ctx) != null) connect()
+        if (!BUNDLED && installedVersion(ctx) != null) connect()
     }
 
     /** Fora da tela: solta a ligação (se estiver tocando, o serviço continua sozinho, em primeiro plano). */
@@ -103,7 +107,7 @@ class WebRadioPlayer(context: Context, private val onChange: (WebPlayback) -> Un
     }
 
     private fun reconnectLater() {
-        main.postDelayed({ if (keep && connection == null && installedVersion(ctx) != null) connect() }, RECONNECT_MS)
+        main.postDelayed({ if (keep && !BUNDLED && connection == null && installedVersion(ctx) != null) connect() }, RECONNECT_MS)
     }
 
     /** Liga no serviço; [create] falso só liga se ele já estiver rodando (tela recriada com o rádio tocando). */
@@ -139,7 +143,7 @@ class WebRadioPlayer(context: Context, private val onChange: (WebPlayback) -> Un
                 reconnectLater()
             }
         }
-        val intent = Intent().setComponent(ComponentName(P.PACKAGE, P.SERVICE))
+        val intent = Intent().setComponent(ComponentName(if (BUNDLED) ctx.packageName else P.PACKAGE, P.SERVICE))
         val ok = try {
             ctx.bindService(intent, conn, if (create) Context.BIND_AUTO_CREATE else 0)
         } catch (e: Exception) {
@@ -229,9 +233,13 @@ class WebRadioPlayer(context: Context, private val onChange: (WebPlayback) -> Un
     companion object {
         private const val RECONNECT_MS = 300L
 
-        /** versionCode do app do rádio online instalado, ou null se não estiver. */
+        /** O player vem dentro do Rumo (versão de celular), sem o app à parte. */
+        val BUNDLED: Boolean get() = BuildConfig.PHONE
+
+        /** versionCode do app do rádio online instalado (no celular, o do próprio Rumo), ou null se não estiver. */
         fun installedVersion(context: Context): Long? = try {
-            PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(P.PACKAGE, 0))
+            val pkg = if (BUNDLED) context.packageName else P.PACKAGE
+            PackageInfoCompat.getLongVersionCode(context.packageManager.getPackageInfo(pkg, 0))
         } catch (e: PackageManager.NameNotFoundException) {
             null
         }

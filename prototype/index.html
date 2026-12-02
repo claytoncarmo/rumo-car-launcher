@@ -975,7 +975,7 @@ body.embed .app{padding-block:8px;gap:8px}
       <button class="dbtn" data-demo="full"><svg><use href="#i-expand"/></svg>Tela cheia</button>
     </div>
   </div>
-  <p class="hint">Toque em Dirigir para começar (o som dos alertas só toca depois de um toque na página). Toque no mapa para abrir o Android Auto; o + marca um radar que falta. Arraste o dedo no menu da esquerda para a direita: volume. Toque longo numa favorita do rádio: dar nome ou remover. No rádio, a aba Online toca rádios pela internet (teste o botão Wi-Fi). No cartão, a aba Carro mostra o scanner OBD2; toque para ver tudo, a troca de óleo e o diário de viagens. O ícone de download no topo é o aviso de versão nova. Teclado: D dirigir · A acima do limite · F farol · Esc fecha.</p>
+  <p class="hint">Toque em Dirigir para começar (o som dos alertas só toca depois de um toque na página). Toque no mapa para abrir o Android Auto; o + marca um radar que falta. Arraste o dedo no menu da esquerda para a direita: volume. Toque longo numa favorita do rádio: dar nome ou remover. No rádio, a aba Online toca rádios pela internet (teste o botão Wi-Fi). No cartão, a aba Motor aparece com o scanner OBD2 lendo o carro; toque para ver tudo, a troca de óleo e o diário de viagens. O ícone de download no topo é o aviso de versão nova. Teclado: D dirigir · A acima do limite · F farol · Esc fecha.</p>
   <p class="rotate-hint">Gire o celular para ver a tela maior.</p>
 </div>
 <script>
@@ -2124,10 +2124,10 @@ function updateCarLive() {
   els.forEach(el => { const v = f[el.dataset.o]; if (v != null && el.textContent !== v) el.textContent = v; });
 }
 
-/* Cartão inteligente: Viagem | Motor */
+/* Cartão inteligente: Viagem | Motor (a aba Motor só aparece com o scanner lendo o carro; sem ele ficaria vazia) */
 function renderStack() {
-  const p = state.cardPage, st = car.oil ? oilStatus(car.oil) : null, dot = st && (st.due || st.soon);
-  $('#stkTabs').innerHTML = [['Viagem', 0], ['Motor', 1]].map(([l, i]) =>
+  const live = carLive(), p = live ? state.cardPage : 0, st = car.oil ? oilStatus(car.oil) : null, dot = st && (st.due || st.soon);
+  $('#stkTabs').innerHTML = (live ? [['Viagem', 0], ['Motor', 1]] : [['Viagem', 0]]).map(([l, i]) =>
     `<button class="stk-tab press ${p === i ? 'on' : ''}" data-act="card-page" data-p="${i}" role="tab" aria-selected="${p === i}">${l}${i === 1 && dot ? '<i title="Troca de óleo perto"></i>' : ''}</button>`).join('');
   $('#pgTrip').hidden = p !== 0;
   $('#pgCar').hidden = p !== 1;
@@ -2792,7 +2792,7 @@ stage.addEventListener('pointerdown', e => {
 });
 stage.addEventListener('pointermove', e => {
   if (drag && !drag.opened && (e.clientX - drag.x) / stageScale > 56) { drag.opened = true; suppressUntil = Date.now() + 400; closeMenus(); openVol(); }
-  if (swipe && !swipe.done && Math.abs(e.clientX - swipe.x) / stageScale > 56) {
+  if (swipe && !swipe.done && carLive() && Math.abs(e.clientX - swipe.x) / stageScale > 56) {
     swipe.done = true; suppressUntil = Date.now() + 400;
     state.cardPage = e.clientX < swipe.x ? 1 : 0; store.set('cardPage', state.cardPage); renderStack();
   }

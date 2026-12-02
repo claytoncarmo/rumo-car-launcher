@@ -2299,7 +2299,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
     /** Versão instalada e a publicada no canal (uma consulta por sessão, com rede). */
     private fun refreshWebRadioApp(fetch: Boolean) {
         state.webRadioInstalled = WebRadioPlayer.installedVersion(this)
-        if (!fetch || webRadioFetched || !state.online) return
+        // No celular o player vem dentro do Rumo: nada a baixar
+        if (WebRadioPlayer.BUNDLED || !fetch || webRadioFetched || !state.online) return
         webRadioFetched = true
         lifecycleScope.launch { state.webRadioLatest = updater.fetchWebRadio(webRadioChannel()) }
     }
@@ -2495,13 +2496,13 @@ class HomeActivity : ComponentActivity(), HomeActions {
      * tocado pelo Rumo o faz virar a fonte, e o firmware o encerra na troca de fonte seguinte (para o online ou para o
      * FM). Sem o app (ou sem a ligação ainda), sai do Rumo, como na 0.2.0.
      */
-    private fun remoteAlerts() = webPlayerOrNull?.connected == true
+    private fun remoteAlerts() = !WebRadioPlayer.BUNDLED && webPlayerOrNull?.connected == true
 
     /**
      * O app do online está instalado mas a ligação caiu (o firmware o encerrou na troca de fonte): o aviso espera ela
      * voltar em vez de sair pelo Rumo. Um som tocado pelo Rumo o marca como fonte, e a troca seguinte o encerra.
      */
-    private fun waitsForCompanion() = state.webRadioInstalled != null && webPlayerOrNull?.connected != true
+    private fun waitsForCompanion() = !WebRadioPlayer.BUNDLED && state.webRadioInstalled != null && webPlayerOrNull?.connected != true
 
     /** Aviso de entrada pedido com a ligação caída: toca quando ela voltar (se ainda for recente). */
     private var pendingChimeAt = 0L

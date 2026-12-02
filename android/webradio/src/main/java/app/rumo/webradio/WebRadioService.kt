@@ -32,6 +32,8 @@ import app.rumo.shared.WebRadioProtocol as P
  *
  * Foco de áudio pelo player: quando o Android Auto (ou o rádio) pega o som, ele pausa. Se o firmware encerrar este app
  * na troca de fonte, o Rumo só vê a ligação cair (é para isso que o player mora aqui, e não no Rumo).
+ *
+ * A versão de celular do Rumo (`app.rumo.phone`) leva este mesmo serviço dentro dela, sem o app à parte.
  */
 class WebRadioService : Service() {
     private val main = Handler(Looper.getMainLooper())
@@ -216,7 +218,9 @@ class WebRadioService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager?.createNotificationChannel(NotificationChannel(CHANNEL, "Rádio online", NotificationManager.IMPORTANCE_LOW))
         // Tocar na notificação abre o Rumo
-        val open = packageManager.getLaunchIntentForPackage(RUMO)?.let {
+        // (dentro da versão de celular, o próprio app)
+        val rumo = if (packageName == P.PACKAGE) RUMO else packageName
+        val open = packageManager.getLaunchIntentForPackage(rumo)?.let {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         return Notification.Builder(this, CHANNEL)
