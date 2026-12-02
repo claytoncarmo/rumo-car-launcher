@@ -80,10 +80,23 @@ jobs:
           VERSION_CODE: ${{ steps.version.outputs.code }}
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon :launcher:assembleRelease :webradio:assembleRelease :launcher:testDebugUnitTest \
+          # Duas versões do Rumo: a do multimídia (headunit, app.rumo) e a de celular (phone, app.rumo.phone)
+          ./gradlew --no-daemon :launcher:assembleHeadunitRelease :launcher:assemblePhoneRelease :webradio:assembleRelease \
+            :launcher:testHeadunitDebugUnitTest \
             -PrumoVersionName="$VERSION_NAME" -PrumoVersionCode="$VERSION_CODE"
           mkdir -p ../dist
-          cp launcher/build/outputs/apk/release/launcher-release.apk ../dist/rumo.apk
+          cp launcher/build/outputs/apk/headunit/release/launcher-headunit-release.apk ../dist/rumo.apk
+          cp launcher/build/outputs/apk/phone/release/launcher-phone-release.apk ../dist/rumo-phone.apk
+          # Trava de segurança: a versão do multimídia tem de continuar sendo tela inicial (app.rumo com HOME) e a de
+          # celular não (app.rumo.phone sem HOME). Um manifesto errado no multimídia tiraria o Rumo da tela do carro
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          AAPT2="$SDK/build-tools/$(ls "$SDK/build-tools" | sort -V | tail -1)/aapt2"
+          "$AAPT2" dump badging ../dist/rumo.apk | grep -q "package: name='app.rumo'"
+          "$AAPT2" dump xmltree --file AndroidManifest.xml ../dist/rumo.apk | grep -q 'android.intent.category.HOME'
+          "$AAPT2" dump badging ../dist/rumo-phone.apk | grep -q "package: name='app.rumo.phone'"
+          if "$AAPT2" dump xmltree --file AndroidManifest.xml ../dist/rumo-phone.apk | grep -q 'android.intent.category.HOME'; then
+            echo "::error::a versão de celular saiu como tela inicial"; exit 1
+          fi
           # App do rádio online (app.rumo.webradio), instalado pelo Rumo
           cp webradio/build/outputs/apk/release/webradio-release.apk ../dist/rumo-web-radio.apk
 
@@ -92,4 +105,5 @@ jobs:
           name: rumo-apk
           path: |
             dist/rumo.apk
+            dist/rumo-phone.apk
             dist/rumo-web-radio.apk

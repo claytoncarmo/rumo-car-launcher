@@ -44,7 +44,7 @@ Outros fabricantes usam outros serviços para as mesmas coisas. Os diagnósticos
 
 ## Compilar
 
-Precisa de JDK 17 e do Android SDK (ou Android Studio): `cd android && ./gradlew :launcher:assembleDebug`. O CI compila, testa e publica sozinho; versões, assinatura e lançamentos estão em [`android/README.md`](android/README.md).
+Precisa de JDK 17 e do Android SDK (ou Android Studio): `cd android && ./gradlew :launcher:assembleHeadunitDebug` (multimídia) ou `:launcher:assemblePhoneDebug` (celular). O CI compila, testa e publica sozinho; versões, assinatura e lançamentos estão em [`android/README.md`](android/README.md).
 
 ## Estrutura
 

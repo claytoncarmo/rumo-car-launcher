@@ -27,9 +27,12 @@ Precisa de JDK 17 e do Android SDK:
 
 ```bash
 cd android
-./gradlew :launcher:assembleDebug          # APK em launcher/build/outputs/apk/debug/ (o CI publica o assembleRelease)
-./gradlew :launcher:testDebugUnitTest      # testes unitários
+./gradlew :launcher:assembleHeadunitDebug   # multimídia: launcher/build/outputs/apk/headunit/debug/
+./gradlew :launcher:assemblePhoneDebug      # celular: launcher/build/outputs/apk/phone/debug/
+./gradlew :launcher:testHeadunitDebugUnitTest  # testes unitários
 ```
+
+**Duas versões do mesmo app** (sabores do Gradle, `flavorDimensions "target"`): `headunit` (`app.rumo`, a tela inicial do multimídia, só 32 bits) e `phone` (`app.rumo.phone`, app comum para celular, 64 e 32 bits; as duas podem estar instaladas juntas). O código é um só; o que muda é decidido por `BuildConfig.PHONE`: no celular não há rádio FM (a tela de rádio é só o Online), fonte de áudio pelo `sourceinfo`, tema pelo farol, Reiniciar o Android nem os testes do aparelho; "Android Auto" no menu e o toque no mapa abrem o app de mapas (`geo:`); sem Telefone e Apps no menu. O manifesto comum fica em `src/main`; o que é só do multimídia (tela inicial `HOME`, permissões do HCN, `REBOOT`, "Acesso ao uso", o serviço de acessibilidade do reinício) em `src/headunit/AndroidManifest.xml`. O atualizador da versão de celular lê `rumo-phone.json` (CI publica `rumo-phone.apk` e `rumo-phone.json` ao lado do `rumo.apk`). Falta para o celular: arquivos na pasta do app (no Android 11 em diante um app comum não grava nem lê a pasta `Rumo` da memória) e um layout para a tela menor.
 
 Sem as variáveis de assinatura abaixo, o APK sai com a chave de depuração do SDK e a versão `0.0.0-dev`.
 

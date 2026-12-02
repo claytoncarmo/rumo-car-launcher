@@ -366,7 +366,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
         state.trips = diary.trips.toList()
         state.webFavorites = WebRadio.decode(prefs.getString(PREF_WEB_FAVORITES, null))
         state.web = WebNow(WebRadio.decode(prefs.getString(PREF_WEB_LAST, null)).firstOrNull())
-        if (prefs.getString(PREF_RADIO_BAND, null) == RadioBand.WEB.name) {
+        // No celular, a tela de rádio é só o rádio online
+        if (BuildConfig.PHONE || prefs.getString(PREF_RADIO_BAND, null) == RadioBand.WEB.name) {
             state.radioBand = RadioBand.WEB
         }
         radioNames.load(prefs.getString(PREF_RADIO_NAMES, null))
@@ -417,8 +418,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
         loadApps()
 
         // Estação do rádio (fmradio), perguntada com o Rumo na tela: a cada segundo com o rádio como fonte ou a tela de
-        // rádio aberta; senão, de vez em quando, só para notar a troca de estação feita no app do rádio
-        lifecycleScope.launch {
+        // rádio aberta; senão, de vez em quando, só para notar a troca de estação feita no app do rádio. No celular não
+        // há rádio FM nem farol
+        if (!BuildConfig.PHONE) lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     refreshRadio()
@@ -428,7 +430,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }
 
         // Farol aceso → tema escuro no automático (como o Android Auto). Só pergunta com o Rumo na tela.
-        lifecycleScope.launch {
+        if (!BuildConfig.PHONE) lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 while (true) {
                     state.headlight = withContext(Dispatchers.IO) { CarStatus.headlight() }
@@ -473,6 +475,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
         watchNetwork()
         // A pasta Rumo pode ter sido copiada com o Rumo fora da tela
         if (state.mapStatus != MapStatus.READY) loadMapData()
+        // No celular não há serviços do multimídia (rádio, fonte de áudio)
+        if (BuildConfig.PHONE) return
         // Ouvinte do fmradio, só para o texto RDS (sem ele o rádio não decodifica o texto)
         radioIpc.executor.execute { radioStation.start() }
         // Fonte de áudio pelo serviço sourceinfo: quem toca agora e, com o Rumo na tela, cada troca.
@@ -641,7 +645,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
      * salva o relatório completo em headlight-test.txt (memória interna, pasta Rumo, e pendrive/cartão quando der).
      */
     override fun probeHeadlight() {
-        if (probeJob?.isActive == true) return
+        if (BuildConfig.PHONE || probeJob?.isActive == true) return
         if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             permissions.launch(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE))
             state.toast = "Permita salvar arquivos e repita o toque longo"
@@ -713,7 +717,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
      * troca de estação. Também escuta os avisos (broadcasts) do app de rádio. Salva radio-test.txt.
      */
     override fun probeMedia() {
-        if (probeJob?.isActive == true) return
+        if (BuildConfig.PHONE || probeJob?.isActive == true) return
         if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             permissions.launch(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE))
             state.toast = "Permita salvar arquivos e repita o toque longo"
@@ -925,6 +929,13 @@ class HomeActivity : ComponentActivity(), HomeActions {
     }
 
     override fun openZlink() {
+        // No celular não há ZLINK: abre o app de mapas (o que o dono escolher) na posição atual
+        if (BuildConfig.PHONE) {
+            val g = state.gps
+            val at = if (g.lat != null && g.lon != null) "${g.lat},${g.lon}" else "0,0"
+            start(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("geo:$at")))
+            return
+        }
         val intent = packageManager.getLaunchIntentForPackage(Apps.ZLINK)
         if (intent == null) {
             state.toast = "ZLINK não encontrado neste aparelho"
@@ -1055,7 +1066,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
                     playWeb(null)
                     loadWebCatalog()
                 }
-                !cmd.web && state.radioBand == RadioBand.WEB -> {
+                !cmd.web && state.radioBand == RadioBand.WEB && !BuildConfig.PHONE -> {
                     radioLog("tela de rádio: volta para o FM")
                     leaveWeb()
                     radio(RadioCmd.Play)
@@ -1075,7 +1086,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 state.webBrowse = state.webBrowse.copy(filter = cmd.filter)
                 publishWebBrowse()
             }
-            is RadioCmd.ListenFm -> radio(RadioCmd.Tune(cmd.khz))
+            is RadioCmd.ListenFm -> if (!BuildConfig.PHONE) radio(RadioCmd.Tune(cmd.khz))
         }
     }
 
@@ -1590,7 +1601,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
     /** Teste do reinício: procura no aparelho um gancho que reinicie (componentes, textos, serviços). Salva reboot-test.txt. */
     override fun probeReboot() {
-        if (probeJob?.isActive == true) return
+        if (BuildConfig.PHONE || probeJob?.isActive == true) return
         if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             permissions.launch(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE))
             state.toast = "Permita salvar arquivos e toque de novo"
@@ -1609,6 +1620,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
      * frente e anota a fonte de áudio, o GPS e se o Rumo continuou vivo (aa-sound-test.log). O Rumo abre o ZLINK sozinho.
      */
     override fun probeBackgroundSound() {
+        if (BuildConfig.PHONE) return
         if (BackgroundSoundTestService.active) {
             state.toast = "O teste do som com o Android Auto já está rodando"
             return
@@ -2660,6 +2672,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
      */
     @Suppress("DEPRECATION") // MOVE_TO_FOREGROUND virou ACTIVITY_RESUMED no Android 10, com o mesmo valor
     private fun detectSource() {
+        if (BuildConfig.PHONE) return
         state.usageAccess = hasUsageAccess()
         if (!state.usageAccess || !sourceInfoMissing) return
         val usm = getSystemService(USAGE_STATS_SERVICE) as UsageStatsManager

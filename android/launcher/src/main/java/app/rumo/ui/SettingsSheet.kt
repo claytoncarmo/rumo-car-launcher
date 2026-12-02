@@ -1,5 +1,6 @@
 package app.rumo.ui
 
+import app.rumo.BuildConfig
 import android.os.Build
 
 import androidx.compose.foundation.background
@@ -111,7 +112,7 @@ fun SettingsSheet(s: HomeState, a: HomeActions) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Txt("Configurações da home", 30, weight = FontWeight.SemiBold)
+                Txt(if (BuildConfig.PHONE) "Configurações do Rumo" else "Configurações da home", 30, weight = FontWeight.SemiBold)
                 Txt("Rumo ${s.appVersion} · ${installedChannelLabel(s.appVersion)}", 16, color = p.text2)
             }
             Box(
@@ -147,7 +148,8 @@ fun SettingsSheet(s: HomeState, a: HomeActions) {
             }
             TabColumn {
                 if (tab == SettingsTab.SETTINGS) {
-                    SystemSection(a)
+                    // Reiniciar o Android é coisa do multimídia
+                    if (!BuildConfig.PHONE) SystemSection(a)
                     BackupSection(s, a)
                 } else if (tab == SettingsTab.UPDATES) {
                     DataSection(s, a)
@@ -352,25 +354,30 @@ private fun DiagnosticsSection(s: HomeState, a: HomeActions) {
     val p = LocalPalette.current
     SectionCard("Diagnósticos") {
         Txt("Gravam um relatório em texto na pasta Rumo (memória interna e pendrive).", 16, color = p.text2, maxLines = 3)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Teste do farol (20 s)", enabled = true, primary = false) { a.probeHeadlight() }
-            PillButton("Teste do rádio (60 s)", enabled = true, primary = false) { a.probeMedia() }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Teste do reinício", enabled = true, primary = false) { a.probeReboot() }
-            PillButton("Teste dos botões", enabled = true, primary = false) { s.sheet = Sheet.KEYS }
+        // Os testes do aparelho (farol, rádio, reinício, botões, som com o Android Auto) são só do multimídia
+        if (!BuildConfig.PHONE) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton("Teste do farol (20 s)", enabled = true, primary = false) { a.probeHeadlight() }
+                PillButton("Teste do rádio (60 s)", enabled = true, primary = false) { a.probeMedia() }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton("Teste do reinício", enabled = true, primary = false) { a.probeReboot() }
+                PillButton("Teste dos botões", enabled = true, primary = false) { s.sheet = Sheet.KEYS }
+            }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PillButton("Teste do Bluetooth (OBD2)", enabled = true, primary = false) { a.probeBluetooth() }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PillButton("Teste do som com o Android Auto (1 min)", enabled = true, primary = false) { a.probeBackgroundSound() }
+        if (!BuildConfig.PHONE) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton("Teste do som com o Android Auto (1 min)", enabled = true, primary = false) { a.probeBackgroundSound() }
+            }
+            Txt(
+                "Som com o Android Auto: o Rumo abre o Android Auto; ponha música no telefone. Em 20 s e em 40 s tocam o aviso " +
+                    "e os bipes. Diga o que ouviu (misturou, cortou a música ou nada); o registro vai para Rumo/aa-sound-test.log.",
+                14, color = p.text3, maxLines = 3,
+            )
         }
-        Txt(
-            "Som com o Android Auto: o Rumo abre o Android Auto; ponha música no telefone. Em 20 s e em 40 s tocam o aviso " +
-                "e os bipes. Diga o que ouviu (misturou, cortou a música ou nada); o registro vai para Rumo/aa-sound-test.log.",
-            14, color = p.text3, maxLines = 3,
-        )
         // Registro do tanque: o nível lido em toda rodada do scanner (várias por segundo) por 5 min
         val until = s.fuelLogEndsAt
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -452,7 +459,7 @@ private fun RadarSection(s: HomeState, a: HomeActions) {
         Txt("Padrão: ${RadarSettings.ZONE_DEFAULT} m e ${RadarSettings.MARGIN_DEFAULT} km/h de margem.", 14, color = p.text3)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Txt("Bipes com o Android Auto", 18, weight = FontWeight.SemiBold)
+                Txt(if (BuildConfig.PHONE) "Bipes com outro app na frente" else "Bipes com o Android Auto", 18, weight = FontWeight.SemiBold)
                 Txt(
                     "Com o Rumo fora da tela, os bipes de acima do limite do radar continuam, pela velocidade do GPS (o aviso de " +
                         "entrada só toca com o Rumo na tela). Desligue se o navegador do telefone já avisa os radares.",

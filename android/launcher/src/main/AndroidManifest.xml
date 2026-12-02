@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Comum às duas versões. O que é só do multimídia (tela inicial, serviços do HCN) fica em src/headunit. -->
+
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <!-- Pasta "Rumo" com o mapa, as vias e os radares, copiada para a memória interna (Android 9) -->
@@ -12,20 +14,11 @@
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
-    <!-- "Acesso ao uso": saber qual app de áudio (ZLINK ou rádio) foi para a tela por último -->
-    <uses-permission
-        android:name="android.permission.PACKAGE_USAGE_STATS"
-        tools:ignore="ProtectedPermissions" />
-
     <!-- Teste do Bluetooth: procurar, parear e conectar num scanner OBD2 (o menu de Bluetooth do aparelho é escondido) -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_SCAN" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-
-    <!-- Serviço do app de rádio do aparelho (HCN), para mostrar a estação no card de mídia -->
-    <uses-permission android:name="hcn.permission.FM_DATA_SERVICE" />
-    <uses-permission android:name="hcn.permission.FM_PLUG_SERVICE" />
 
     <!-- Bipes de radar com o Android Auto na frente (e o teste do som): serviço em primeiro plano com o GPS fora da tela -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
@@ -40,11 +33,6 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Configurações da home › Reiniciar o Android: só vale se o Rumo for app privilegiado (senão tenta `su`) -->
-    <uses-permission
-        android:name="android.permission.REBOOT"
-        tools:ignore="ProtectedPermissions" />
-
     <!-- Para listar os apps instalados e achar o assistente de voz (Android 11+) -->
     <queries>
         <intent>
@@ -57,7 +45,6 @@
         <intent>
             <action android:name="android.intent.action.ASSIST" />
         </intent>
-        <package android:name="com.hcn.autoradio" />
         <!-- App do rádio online do Rumo -->
         <package android:name="app.rumo.webradio" />
     </queries>
@@ -82,26 +69,7 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.HOME" />
-                <category android:name="android.intent.category.DEFAULT" />
-            </intent-filter>
         </activity>
-
-        <!-- Reiniciar o Android sem root: abre o menu de energia e toca em "Reiniciar" (o usuário liga em Acessibilidade) -->
-        <service
-            android:name=".device.PowerService"
-            android:exported="true"
-            android:label="@string/app_name"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
-            <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
-            </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/power_service" />
-        </service>
 
         <!-- Bipes de radar com o Rumo fora da tela (o Android Auto na frente): GPS, radares e bipes -->
         <service

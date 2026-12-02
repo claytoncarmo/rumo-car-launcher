@@ -1,5 +1,6 @@
 package app.rumo.ui
 
+import app.rumo.BuildConfig
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -438,8 +439,11 @@ private fun BandSwitch(s: HomeState, a: HomeActions) {
             Modifier.clip(RoundedCornerShape(20.dp)).background(p.surface2).padding(5.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            BandButton(Icons.radio, "FM", null, s.radioBand == RadioBand.FM, onLong = { a.radio(RadioCmd.SaveLog) }) {
-                a.radio(RadioCmd.Band(web = false))
+            // No celular não há rádio FM: só o online
+            if (!BuildConfig.PHONE) {
+                BandButton(Icons.radio, "FM", null, s.radioBand == RadioBand.FM, onLong = { a.radio(RadioCmd.SaveLog) }) {
+                    a.radio(RadioCmd.Band(web = false))
+                }
             }
             BandButton(if (s.online) Icons.globe else Icons.wifi, "Online", if (s.online) null else "sem Wi-Fi", s.radioBand == RadioBand.WEB) {
                 a.radio(RadioCmd.Band(web = true))
@@ -534,7 +538,7 @@ private fun WebPanel(s: HomeState, a: HomeActions, modifier: Modifier) {
             w.status == WebStatus.LIVE && w.title != null -> Txt(w.title, 20, maxLines = 2)
             w.status == WebStatus.ERROR -> Txt("A rádio não respondeu. Tente de novo ou escolha outra.", 17, color = p.text2, maxLines = 2)
         }
-        if (!s.online && fm != null) {
+        if (!s.online && fm != null && !BuildConfig.PHONE) {
             Spacer(Modifier.height(10.dp))
             Row(
                 Modifier.height(56.dp).clip(RoundedCornerShape(18.dp)).background(p.surface2)

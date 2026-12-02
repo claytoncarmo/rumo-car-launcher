@@ -22,8 +22,28 @@ android {
         targetSdk = 34
         versionCode = rumoVersionCode
         versionName = rumoVersionName
-        // Só o processador do aparelho (32 bits): o APK com o MapLibre fica bem menor
-        ndk { abiFilters += "armeabi-v7a" }
+    }
+
+    // Duas versões do mesmo app: a do multimídia (tela inicial, com os serviços do aparelho HCN: rádio FM, fonte de
+    // áudio, farol, reinício) e a de celular (app comum, sem nada do multimídia; outro identificador, para as duas
+    // poderem estar instaladas). O que muda no código é decidido por BuildConfig.PHONE; o manifesto da tela inicial e
+    // as permissões do HCN ficam em src/headunit.
+    flavorDimensions += "target"
+    productFlavors {
+        create("headunit") {
+            dimension = "target"
+            isDefault = true
+            buildConfigField("boolean", "PHONE", "false")
+            // Só o processador do aparelho (32 bits): o APK com o MapLibre fica bem menor
+            ndk { abiFilters += "armeabi-v7a" }
+        }
+        create("phone") {
+            dimension = "target"
+            applicationIdSuffix = ".phone"
+            buildConfigField("boolean", "PHONE", "true")
+            // Celulares novos já não rodam apps só de 32 bits
+            ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
+        }
     }
 
     // Chave fixa do projeto (guardada como segredo do CI): as versões novas instalam por cima das antigas
@@ -57,6 +77,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     // O protocolo com o app do rádio online (android/shared) entra nos dois apps

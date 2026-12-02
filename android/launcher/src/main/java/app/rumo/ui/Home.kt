@@ -1,5 +1,6 @@
 package app.rumo.ui
 
+import app.rumo.BuildConfig
 import android.view.KeyEvent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
@@ -451,7 +452,7 @@ private fun SettingsMenu(s: HomeState, a: HomeActions) {
             Modifier.align(Alignment.TopEnd).padding(top = 68.dp, end = 20.dp).width(440.dp).card(p).swallowTouches().padding(10.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            SettingsMenuItem(Icons.home, "Configurações da home", "Versão, atualização, mapas e diagnósticos") {
+            SettingsMenuItem(Icons.home, if (BuildConfig.PHONE) "Configurações do Rumo" else "Configurações da home", "Versão, atualização, mapas e diagnósticos") {
                 s.settingsMenu = false
                 a.openSettings()
             }
@@ -576,11 +577,18 @@ private fun Dock(s: HomeState, a: HomeActions) {
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         DockItem(Icons.home, "Início", s.sheet == Sheet.NONE) { s.sheet = Sheet.NONE }
-        DockItem(Icons.cast, "Android Auto", false) { a.openZlink() }
+        // No celular: o app de mapas no lugar do Android Auto, e sem telefone e gaveta de apps (o celular já tem)
+        if (BuildConfig.PHONE) {
+            DockItem(Icons.nav, "Mapas", false) { a.openZlink() }
+        } else {
+            DockItem(Icons.cast, "Android Auto", false) { a.openZlink() }
+        }
         DockItem(Icons.radio, "Rádio", s.sheet == Sheet.RADIO) { a.openRadioScreen() }
         DockItem(Icons.music, "Música", s.sheet == Sheet.AUDIO) { s.sheet = Sheet.AUDIO }
-        DockItem(Icons.phone, "Telefone", s.sheet == Sheet.PHONE) { s.sheet = Sheet.PHONE }
-        DockItem(Icons.apps, "Apps", s.sheet == Sheet.APPS) { s.sheet = Sheet.APPS }
+        if (!BuildConfig.PHONE) {
+            DockItem(Icons.phone, "Telefone", s.sheet == Sheet.PHONE) { s.sheet = Sheet.PHONE }
+            DockItem(Icons.apps, "Apps", s.sheet == Sheet.APPS) { s.sheet = Sheet.APPS }
+        }
         Spacer(Modifier.weight(1f))
         if (s.hasVoice) {
             Box(
@@ -666,7 +674,7 @@ private fun HomeCards(s: HomeState, a: HomeActions, night: Boolean, mapAllowed: 
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             // Linha de baixo no rádio: texto da emissora ou, se for favorita, o nome dela ("Favorito N"); "Rádio parado" no mudo
             val radioLine = if (s.radioMuted) "Rádio parado" else Favorites.line(s.favorites, s.radio?.khz, s.radio?.text)
-            MediaCard(s.source, s.radio, radioLine, s.web, s.usageAccess || s.sourceLive, a, Modifier.weight(1.12f).fillMaxWidth())
+            MediaCard(s.source, s.radio, radioLine, s.web, BuildConfig.PHONE || s.usageAccess || s.sourceLive, a, Modifier.weight(1.12f).fillMaxWidth())
             TripCard(s, a, Modifier.weight(1f).fillMaxWidth())
         }
     }
@@ -886,7 +894,7 @@ private fun GpsChip(g: GpsInfo, sats: Satellites, a: HomeActions, modifier: Modi
 @Composable
 private fun MediaCard(source: Source, radio: RadioNow?, radioLine: String, web: WebNow, detected: Boolean, a: HomeActions, modifier: Modifier) {
     val p = LocalPalette.current
-    val known = source == Source.ZLINK || source == Source.RADIO || source == Source.WEB
+    val known = BuildConfig.PHONE || source == Source.ZLINK || source == Source.RADIO || source == Source.WEB
     val icon = when (source) {
         Source.ZLINK -> Icons.cast
         Source.RADIO -> Icons.radio
@@ -902,15 +910,16 @@ private fun MediaCard(source: Source, radio: RadioNow?, radioLine: String, web: 
             radioLine,
         )
         Source.WEB -> Triple("Rádio online", web.station?.name ?: "Rádio online", webLine(web))
-        Source.OTHER -> Triple("Mídia", "Outro app de áudio", "Abra o Android Auto ou o rádio para usar os botões")
-        Source.NONE -> Triple("Mídia", "Nenhuma fonte", "Abra o Android Auto ou o rádio para usar os botões")
+        // No celular, os botões controlam o app de música que estiver tocando
+        Source.OTHER -> Triple("Mídia", "Outro app de áudio", if (BuildConfig.PHONE) "Toque para abrir o rádio online" else "Abra o Android Auto ou o rádio para usar os botões")
+        Source.NONE -> Triple("Mídia", "Nenhuma fonte", if (BuildConfig.PHONE) "Toque para abrir o rádio online" else "Abra o Android Auto ou o rádio para usar os botões")
     }
     Column(
         modifier
             .card(p)
             // Toque longo: teste da mídia (o que o serviço sourceinfo informa)
             .combinedClickable(onLongClick = { a.probeMedia() }) {
-                if (source == Source.RADIO || source == Source.WEB) a.openRadioScreen() else a.openZlink()
+                if (BuildConfig.PHONE || source == Source.RADIO || source == Source.WEB) a.openRadioScreen() else a.openZlink()
             }
             .padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 16.dp),
     ) {

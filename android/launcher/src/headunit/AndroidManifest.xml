@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Só a versão do multimídia: tela inicial e os serviços do aparelho HCN (somado ao manifesto de src/main) -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- "Acesso ao uso": saber qual app de áudio (ZLINK ou rádio) foi para a tela por último -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Serviço do app de rádio do aparelho (HCN), para mostrar a estação no card de mídia -->
+    <uses-permission android:name="hcn.permission.FM_DATA_SERVICE" />
+    <uses-permission android:name="hcn.permission.FM_PLUG_SERVICE" />
+
+    <!-- Configurações da home › Reiniciar o Android: só vale se o Rumo for app privilegiado (senão tenta `su`) -->
+    <uses-permission
+        android:name="android.permission.REBOOT"
+        tools:ignore="ProtectedPermissions" />
+
+    <queries>
+        <package android:name="com.hcn.autoradio" />
+    </queries>
+
+    <application>
+        <!-- Tela inicial do multimídia -->
+        <activity android:name=".HomeActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Reiniciar o Android sem root: abre o menu de energia e toca em "Reiniciar" (o usuário liga em Acessibilidade) -->
+        <service
+            android:name=".device.PowerService"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/power_service" />
+        </service>
+    </application>
+</manifest>

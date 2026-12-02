@@ -12,6 +12,10 @@ object Endpoints {
     /** `rumo.json` da pré-release nightly, substituída a cada push na main. */
     const val NIGHTLY = "$BASE/download/nightly/rumo.json"
 
+    /** `rumo-phone.json`: a versão de celular (`app.rumo.phone`), publicada em cada release ao lado da do multimídia. */
+    const val STABLE_PHONE = "$BASE/latest/download/rumo-phone.json"
+    const val NIGHTLY_PHONE = "$BASE/download/nightly/rumo-phone.json"
+
     /** `web-radio.json`: o app do rádio online (`app.rumo.webradio`), publicado em cada release ao lado do Rumo. */
     const val WEB_RADIO_STABLE = "$BASE/latest/download/web-radio.json"
     const val WEB_RADIO_NIGHTLY = "$BASE/download/nightly/web-radio.json"
@@ -23,9 +27,9 @@ object Endpoints {
     const val MAPARADAR = "$BASE/download/rumo-maparadar/maparadar.json"
 }
 
-enum class Channel(val label: String, val url: String, val webRadioUrl: String) {
-    STABLE("Estável", Endpoints.STABLE, Endpoints.WEB_RADIO_STABLE),
-    NIGHTLY("Nightly", Endpoints.NIGHTLY, Endpoints.WEB_RADIO_NIGHTLY),
+enum class Channel(val label: String, val url: String, val phoneUrl: String, val webRadioUrl: String) {
+    STABLE("Estável", Endpoints.STABLE, Endpoints.STABLE_PHONE, Endpoints.WEB_RADIO_STABLE),
+    NIGHTLY("Nightly", Endpoints.NIGHTLY, Endpoints.NIGHTLY_PHONE, Endpoints.WEB_RADIO_NIGHTLY),
 }
 
 /** Uma versão publicada do app (`rumo.json`, gerado pelo CI ao lado do APK). */

@@ -2,6 +2,7 @@ package app.rumo.device
 
 import android.content.SharedPreferences
 import android.os.Environment
+import app.rumo.BuildConfig
 import app.rumo.core.AppRelease
 import app.rumo.core.Channel
 import app.rumo.core.DataManifest
@@ -63,7 +64,7 @@ class Updater(private val prefs: SharedPreferences, private val http: Http = Htt
 
     suspend fun fetchChannel(channel: Channel): ChannelInfo = withContext(Dispatchers.IO) {
         try {
-            val release = parseAppRelease(http.getText(channel.url))
+            val release = parseAppRelease(http.getText(if (BuildConfig.PHONE) channel.phoneUrl else channel.url))
             if (release == null) ChannelInfo(null, "Manifesto da versão inválido") else ChannelInfo(release, null)
         } catch (e: HttpFailure) {
             ChannelInfo(null, if (e.code == 404) "Nenhuma versão publicada" else "Erro ${e.code} no servidor")
