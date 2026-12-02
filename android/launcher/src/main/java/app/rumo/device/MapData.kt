@@ -2,7 +2,6 @@ package app.rumo.device
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import android.os.Environment
 import app.rumo.core.Contour
 import app.rumo.core.Geo
 import app.rumo.core.MapaRadar
@@ -190,7 +189,7 @@ class MapData private constructor(val dir: File, private val regions: List<Regio
     }
 
     companion object {
-        const val FOLDER = "Rumo"
+        const val FOLDER = Storage.FOLDER
         const val REGIONS = "regions"
         const val MAP = "map.pmtiles"
         const val ROADS = "roads.db"
@@ -220,9 +219,10 @@ class MapData private constructor(val dir: File, private val regions: List<Regio
             }
         }
 
-        @Suppress("DEPRECATION") // getExternalStorageDirectory: no Android 9 é o jeito de achar /sdcard
         private fun candidates(ctx: Context): List<File> {
-            val roots = mutableListOf(Environment.getExternalStorageDirectory())
+            // No celular, só a pasta do app (a única que o Android 11+ deixa ler); a cópia baixada vai para lá
+            if (Storage.ownFolder) return listOf(Storage.rumoDir())
+            val roots = mutableListOf(Storage.rumoDir().parentFile!!)
             ctx.getExternalFilesDir(null)?.let { roots += it }
             File("/storage").listFiles()?.filter { it.isDirectory && it.name != "emulated" && it.name != "self" }?.let { roots += it }
             File("/mnt/media_rw").listFiles()?.let { roots += it }

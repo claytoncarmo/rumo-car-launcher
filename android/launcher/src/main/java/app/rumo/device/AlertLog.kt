@@ -2,7 +2,6 @@ package app.rumo.device
 
 import android.content.Context
 import android.media.MediaScannerConnection
-import android.os.Environment
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -32,8 +31,8 @@ class AlertLog(private val fileName: String = "alertas.log", private val oldFile
     }
     private val stamp = DateTimeFormatter.ofPattern("dd/MM HH:mm:ss")
 
-    @Suppress("DEPRECATION")
-    private val dir = File(Environment.getExternalStorageDirectory(), FOLDER)
+    // Lida na primeira anotação (na thread de gravação): os registros são criados antes da tela
+    private val dir by lazy { Storage.rumoDir() }
 
     fun add(text: String) {
         val line = "${LocalDateTime.now().format(stamp)} $text\n"
@@ -86,7 +85,6 @@ class AlertLog(private val fileName: String = "alertas.log", private val oldFile
     }
 
     private companion object {
-        const val FOLDER = "Rumo"
         const val MAX_BYTES = 200_000L
     }
 }

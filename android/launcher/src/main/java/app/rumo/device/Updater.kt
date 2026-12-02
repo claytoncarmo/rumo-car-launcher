@@ -1,7 +1,6 @@
 package app.rumo.device
 
 import android.content.SharedPreferences
-import android.os.Environment
 import app.rumo.BuildConfig
 import app.rumo.core.AppRelease
 import app.rumo.core.Channel
@@ -58,9 +57,8 @@ fun DataInfo.keepingLast(previous: DataInfo?): DataInfo =
  */
 class Updater(private val prefs: SharedPreferences, private val http: Http = Http()) {
 
-    /** Pasta Rumo na memória interna do aparelho (`/sdcard/Rumo`): é onde o app procura os dados. */
-    @Suppress("DEPRECATION") // getExternalStorageDirectory: no Android 9 é o jeito de achar /sdcard
-    private val rumoDir: File get() = File(Environment.getExternalStorageDirectory(), "Rumo")
+    /** Pasta Rumo ([Storage.rumoDir]): é onde o app procura os dados. */
+    private val rumoDir: File get() = Storage.rumoDir()
 
     suspend fun fetchChannel(channel: Channel): ChannelInfo = withContext(Dispatchers.IO) {
         try {

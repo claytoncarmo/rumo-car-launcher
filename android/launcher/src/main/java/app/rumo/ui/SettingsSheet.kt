@@ -353,7 +353,11 @@ private fun RegionRow(info: RegionInfo, checked: Boolean, enabled: Boolean, onTo
 private fun DiagnosticsSection(s: HomeState, a: HomeActions) {
     val p = LocalPalette.current
     SectionCard("Diagnósticos") {
-        Txt("Gravam um relatório em texto na pasta Rumo (memória interna e pendrive).", 16, color = p.text2, maxLines = 3)
+        Txt(
+            if (BuildConfig.PHONE) "Gravam um relatório em texto na pasta do app (Android/data/app.rumo.phone/files/Rumo)."
+            else "Gravam um relatório em texto na pasta Rumo (memória interna e pendrive).",
+            16, color = p.text2, maxLines = 3,
+        )
         // Os testes do aparelho (farol, rádio, reinício, botões, som com o Android Auto) são só do multimídia
         if (!BuildConfig.PHONE) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -535,13 +539,14 @@ private fun BackupSection(s: HomeState, a: HomeActions) {
     SectionCard("Backup das configurações") {
         Txt(
             "Guarda avisos de radar, tema, favoritas do rádio, scanner, troca de óleo, pontos marcados e diário de viagens " +
-                "na pasta Rumo da memória interna e no pendrive. Os mapas não entram.",
+                if (BuildConfig.PHONE) "na pasta do app (Android/data/app.rumo.phone/files/Rumo; some ao desinstalar). Os mapas não entram."
+                else "na pasta Rumo da memória interna e no pendrive. Os mapas não entram.",
             16, color = p.text2, maxLines = 5,
         )
         Row { PillButton(if (s.backupBusy) "Aguarde…" else "Fazer backup agora", enabled = !s.backupBusy, primary = true) { a.backupSave() } }
         s.backupNote?.let { Txt(it, 15, color = p.text2, maxLines = 4) }
         if (s.backupFound.isEmpty()) {
-            Txt("Nenhum backup encontrado na memória interna nem no pendrive.", 15, color = p.text3, maxLines = 2)
+            Txt(if (BuildConfig.PHONE) "Nenhum backup encontrado." else "Nenhum backup encontrado na memória interna nem no pendrive.", 15, color = p.text3, maxLines = 2)
         } else {
             Txt("Backups encontrados", 15, color = p.text2, weight = FontWeight.SemiBold)
             s.backupFound.forEach { b ->

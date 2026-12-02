@@ -1,7 +1,6 @@
 package app.rumo.device
 
 import android.content.Context
-import android.os.Environment
 import android.os.Process
 import android.util.Log
 import app.rumo.core.CrashLog
@@ -95,7 +94,6 @@ object CrashReport {
         }
     }
 
-    @Suppress("DEPRECATION") // getExternalStorageDirectory: no Android 9 é o jeito de achar /sdcard
     private fun write(ctx: Context, thread: Thread, error: Throwable) {
         val version = versionOf(ctx)
         val context = try {
@@ -115,9 +113,8 @@ object CrashReport {
         writeAll(ctx, text)
     }
 
-    @Suppress("DEPRECATION") // getExternalStorageDirectory: no Android 9 é o jeito de achar /sdcard
     private fun writeAll(ctx: Context, text: String) {
-        val dirs = listOf(File(Environment.getExternalStorageDirectory(), "Rumo")) +
+        val dirs = listOf(Storage.rumoDir()) +
             ctx.getExternalFilesDirs(null).drop(1).filterNotNull() + ctx.filesDir
         // Pasta sem permissão ou pendrive fora: segue com as outras
         for (dir in dirs) SavedFiles.write(ctx, File(dir, FILE), text)

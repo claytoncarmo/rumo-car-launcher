@@ -16,7 +16,6 @@ import android.os.Build
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Bundle
-import android.os.Environment
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
@@ -70,6 +69,7 @@ import app.rumo.core.TripReading
 import app.rumo.device.ObdLink
 import app.rumo.device.ObdScan
 import app.rumo.device.SavedFiles
+import app.rumo.device.Storage
 import app.rumo.core.BrState
 import app.rumo.core.WebFilter
 import app.rumo.core.WebRadio
@@ -130,6 +130,7 @@ import app.rumo.ui.SettingsState
 import app.rumo.ui.wanted
 import app.rumo.ui.DATA_KEY
 import app.rumo.ui.HomeActions
+import app.rumo.ui.DesignFit
 import app.rumo.ui.HomeScreen
 import app.rumo.ui.HomeState
 import app.rumo.ui.MapStart
@@ -197,7 +198,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private val pointsStore by lazy {
         UserPointsStore(
             listOf(
-                File(File(Environment.getExternalStorageDirectory(), MapData.FOLDER), UserPoints.FILE),
+                File(Storage.rumoDir(), UserPoints.FILE),
                 File(filesDir, UserPoints.FILE),
             ),
         )
@@ -405,7 +406,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }
         restoreNote?.let { state.toast = it }
         hideSystemBars()
-        setContent { HomeScreen(state, this) }
+        setContent {
+            // No celular, a tela do multimídia (1280×720 dp) encolhe para caber
+            if (BuildConfig.PHONE) DesignFit { HomeScreen(state, this) } else HomeScreen(state, this)
+        }
 
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -454,8 +458,13 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
         // Gravar na pasta Rumo (registros, relatórios, dados do mapa) pede a permissão de escrita até o Android 9; sem ela, só
         // as cópias no pendrive saíam
-        val wanted = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.READ_EXTERNAL_STORAGE) +
-            if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P) listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE) else emptyList()
+        // (no celular a pasta é a do app e dispensa as duas)
+        val files = when {
+            Storage.ownFolder -> emptyList()
+            Build.VERSION.SDK_INT <= Build.VERSION_CODES.P -> listOf(Manifest.permission.READ_EXTERNAL_STORAGE, Manifest.permission.WRITE_EXTERNAL_STORAGE)
+            else -> listOf(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        val wanted = listOf(Manifest.permission.ACCESS_FINE_LOCATION) + files
         val missing = wanted
             .filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isNotEmpty()) permissions.launch(missing.toTypedArray())
@@ -789,8 +798,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         val version = packageManager.getPackageInfo(packageName, 0).versionName
         val text = "Rumo $version · ${title.lowercase(PT_BR)} · ${java.time.LocalDateTime.now()}\n\n" +
             lines.joinToString("\n") + "\n"
-        @Suppress("DEPRECATION")
-        val targets = listOf(File(Environment.getExternalStorageDirectory(), "Rumo")) +
+        val targets = listOf(Storage.rumoDir()) +
             getExternalFilesDirs(null).drop(1).filterNotNull()
         return targets.mapNotNull { dir -> File(dir, file).takeIf { SavedFiles.write(this, it, text) }?.path }
     }
@@ -2019,9 +2027,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
     /** Onde o backup mora: a pasta Rumo da memória interna (sobrevive a desinstalar o app) e a do app em cada pendrive. */
     private fun backupDirs(): List<File> {
-        @Suppress("DEPRECATION")
-        val internal = File(Environment.getExternalStorageDirectory(), MapData.FOLDER)
-        return listOf(internal) + getExternalFilesDirs(null).drop(1).filterNotNull()
+        return listOf(Storage.rumoDir()) + getExternalFilesDirs(null).drop(1).filterNotNull()
     }
 
     /** Os backups achados, do mais novo ao mais velho; o mesmo backup em dois lugares aparece uma vez. */
@@ -2332,7 +2338,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         val change = planChange(data.regions, data.common, state.settings.wanted())
         if (change.isEmpty) return
         // Android 9: gravar em /sdcard/Rumo pede a permissão de escrita
-        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+        if (!filesAllowed(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
             permissions.launch(arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE, Manifest.permission.READ_EXTERNAL_STORAGE))
             state.toast = "Permita salvar arquivos e toque no botão de novo"
             return
@@ -2418,8 +2424,12 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }
     }
 
+    /** Permissão de ler ou gravar na pasta Rumo; a pasta do app (celular) não pede nenhuma. */
+    private fun filesAllowed(permission: String) =
+        Storage.ownFolder || checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
     private fun loadMapData() {
-        if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+        if (!filesAllowed(Manifest.permission.READ_EXTERNAL_STORAGE)) {
             state.mapStatus = MapStatus.NO_PERMISSION
             return
         }
