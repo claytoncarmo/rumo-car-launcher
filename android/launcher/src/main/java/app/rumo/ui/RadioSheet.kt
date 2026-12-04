@@ -134,6 +134,7 @@ fun RadioSheet(s: HomeState, a: HomeActions) {
     var renaming by remember { mutableStateOf<Favorite?>(null) }
     // Teclado só com o carro parado (derivado: a folha não é refeita a cada posição do GPS, só quando isso muda)
     val parked by remember { derivedStateOf { (s.gps.speedKmh ?: 0) < 5 } }
+    val portrait = LocalPortrait.current
 
     Box(Modifier.fillMaxSize().card(p).swallowTouches()) {
         TwoPanes(
@@ -151,12 +152,8 @@ fun RadioSheet(s: HomeState, a: HomeActions) {
                         TabButton("Procurar estações", tab == 1) { tab = 1 }
                     }
                     Spacer(Modifier.weight(1f))
-                    Box(
-                        Modifier.size(76.dp, 64.dp).clip(RoundedCornerShape(20.dp)).background(p.surface2).clickable { s.sheet = Sheet.NONE },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Ico(Icons.x, 30.dp, p.text)
-                    }
+                    // Em pé, o "x" fica no canto de cima da folha (abaixo), e não no meio da tela
+                    if (!portrait) CloseButton(p) { s.sheet = Sheet.NONE }
                 }
                 Spacer(Modifier.height(14.dp))
                 when {
@@ -167,6 +164,7 @@ fun RadioSheet(s: HomeState, a: HomeActions) {
                 }
             }
         }
+        if (portrait) CloseButton(p, Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 14.dp)) { s.sheet = Sheet.NONE }
         renaming?.let { fav -> RenameDialog(fav, onDone = { name -> a.radio(RadioCmd.Rename(fav.khz, name)); renaming = null }) { renaming = null } }
     }
 }
@@ -689,5 +687,15 @@ private fun WebExplore(s: HomeState, a: HomeActions) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun CloseButton(p: Palette, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier.size(76.dp, 64.dp).clip(RoundedCornerShape(20.dp)).background(p.surface2).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Ico(Icons.x, 30.dp, p.text)
     }
 }
