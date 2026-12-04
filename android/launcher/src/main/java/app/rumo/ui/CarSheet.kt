@@ -146,7 +146,7 @@ private fun statusLine(s: HomeState): String {
 }
 
 @Composable
-private fun ScannerSection(s: HomeState, a: HomeActions, parked: Boolean) {
+internal fun ScannerSection(s: HomeState, a: HomeActions, parked: Boolean) {
     val p = LocalPalette.current
     SectionCard("Scanner OBD2 (Bluetooth)") {
         Txt(

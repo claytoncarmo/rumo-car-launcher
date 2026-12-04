@@ -137,6 +137,8 @@ fun SettingsSheet(s: HomeState, a: HomeActions) {
         val left: @Composable ColumnScope.() -> Unit = {
             if (tab == SettingsTab.SETTINGS) {
                 RadarSection(s, a)
+                // A conexão com o scanner OBD2 também aparece aqui (a mesma da página Carro), para ser fácil de achar
+                ScannerSection(s, a, parked = (s.gps.speedKmh ?: 0) < 5)
                 CarSettingsSection(s, a)
             } else if (tab == SettingsTab.UPDATES) {
                 AppSection(s, a)
