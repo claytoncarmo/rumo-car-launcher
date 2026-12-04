@@ -9,6 +9,9 @@ plugins {
 // "0.0.0-dev" e o APK sai assinado com a chave de depuração do próprio Android SDK.
 val rumoVersionName = providers.gradleProperty("rumoVersionName").orElse("0.0.0-dev").get()
 val rumoVersionCode = providers.gradleProperty("rumoVersionCode").map(String::toInt).orElse(1).get()
+// -PrumoDev (teste local pelo adb): a versão de celular sai como app.rumo.phone.dev, que convive com a instalada pelo
+// CI (outra chave de assinatura: o Android recusa instalar por cima, e desinstalar apagaria os arquivos do app)
+val rumoDev = providers.gradleProperty("rumoDev").isPresent
 val rumoKeystore = System.getenv("RUMO_KEYSTORE")?.let(::file)?.takeIf { it.isFile }
 
 android {
@@ -39,7 +42,7 @@ android {
         }
         create("phone") {
             dimension = "target"
-            applicationIdSuffix = ".phone"
+            applicationIdSuffix = if (rumoDev) ".phone.dev" else ".phone"
             buildConfigField("boolean", "PHONE", "true")
             // Celulares novos já não rodam apps só de 32 bits
             ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }
