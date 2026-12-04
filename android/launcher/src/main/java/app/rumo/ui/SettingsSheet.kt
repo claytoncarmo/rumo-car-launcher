@@ -284,7 +284,7 @@ private fun DataSection(s: HomeState, a: HomeActions) {
                 data == null -> if (settings.checking) "Consultando…" else "—"
                 data.problem != null -> data.problem
                 settings.offline -> "Sem conexão com o GitHub: mostrando a última consulta."
-                else -> "Marque os estados que quer no carro e toque no botão. Vários funcionam juntos, inclusive ao cruzar a divisa."
+                else -> "Marque os estados que quer ${if (BuildConfig.PHONE) "usar" else "no carro"} e toque no botão. Vários funcionam juntos, inclusive ao cruzar a divisa."
             },
             16, color = p.text2, maxLines = 3,
         )
