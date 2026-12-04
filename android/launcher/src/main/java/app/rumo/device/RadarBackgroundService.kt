@@ -39,7 +39,16 @@ class RadarBackgroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         // Sempre primeiro: no Android 8 e 9, um serviço pedido em primeiro plano que para antes disto derruba o app
-        startForeground(NOTIFICATION_ID, notification())
+        // No Android 14 ou mais novo, o sistema recusa o serviço de localização se o app já não está em estado de usar
+        // a posição (por exemplo, com a tela apagada ao sair): sem isto, a recusa derrubava o Rumo
+        try {
+            startForeground(NOTIFICATION_ID, notification())
+        } catch (e: RuntimeException) {
+            config?.log("[fora da tela] os bipes não ligaram: $e")
+            config = null
+            stopSelf()
+            return START_NOT_STICKY
+        }
         val c = config
         if (c == null) {
             // O Rumo voltou à tela antes de o serviço começar
