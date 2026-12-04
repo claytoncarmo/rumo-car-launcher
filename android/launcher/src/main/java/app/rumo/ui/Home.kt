@@ -12,6 +12,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.rememberScrollState
@@ -602,26 +603,43 @@ private fun Dock(s: HomeState, a: HomeActions) {
     }
 }
 
-/** Arrastar o dedo para a direita no menu abre o controle de volume. */
+/**
+ * Abre o controle de volume arrastando o dedo no menu: para a direita no multimídia (o menu é uma coluna estreita) e
+ * para cima no celular, em pé ou deitado.
+ */
 private fun Modifier.volumeSwipe(s: HomeState, a: HomeActions): Modifier = pointerInput(Unit) {
     val threshold = VOLUME_DRAG_DP.dp.toPx()
     var total = 0f
     var opened = false
-    detectHorizontalDragGestures(
-        onDragStart = {
-            total = 0f
-            opened = false
-        },
-        onHorizontalDrag = { _, dx ->
-            total += dx
-            if (!opened && total > threshold) {
-                opened = true
-                s.volumeOpen = true
-                s.volumeTick++
-                a.volume(0)
-            }
-        },
-    )
+    fun open() {
+        opened = true
+        s.volumeOpen = true
+        s.volumeTick++
+        a.volume(0)
+    }
+    if (BuildConfig.PHONE) {
+        detectVerticalDragGestures(
+            onDragStart = {
+                total = 0f
+                opened = false
+            },
+            onVerticalDrag = { _, dy ->
+                total += dy
+                if (!opened && total < -threshold) open()
+            },
+        )
+    } else {
+        detectHorizontalDragGestures(
+            onDragStart = {
+                total = 0f
+                opened = false
+            },
+            onHorizontalDrag = { _, dx ->
+                total += dx
+                if (!opened && total > threshold) open()
+            },
+        )
+    }
 }
 
 /** Menu do celular em pé: os mesmos itens da coluna, em fila na base da tela. */
@@ -827,8 +845,9 @@ private fun MapCard(s: HomeState, a: HomeActions, night: Boolean, mapAllowed: Bo
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Ico(Icons.cast, 24.dp, p.text)
-            Txt("Android Auto", 18, weight = FontWeight.SemiBold)
+            // No celular, o atalho abre o app de mapas (como o "Mapas" do menu)
+            Ico(if (BuildConfig.PHONE) Icons.nav else Icons.cast, 24.dp, p.text)
+            Txt(if (BuildConfig.PHONE) "Mapas" else "Android Auto", 18, weight = FontWeight.SemiBold)
         }
         // Marcar um radar que falta: abaixo do atalho do Android Auto; guarda o lugar onde se tocou. A área de toque
         // (88 dp) é bem maior que o círculo (64 dp): dirigindo, quem erra o "+" não deve cair em outro lugar
