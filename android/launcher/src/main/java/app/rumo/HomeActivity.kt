@@ -405,6 +405,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
             if (crashed) state.toast = "O Rumo foi fechado da última vez: relatório em Rumo/${CrashReport.FILE}"
         }
         restoreNote?.let { state.toast = it }
+        // Tela sempre ligada com o Rumo na frente (só vale enquanto ele está na tela; nada fica em segundo plano)
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
         setContent {
             // No celular, a tela do multimídia (1280×720 dp) encolhe para caber

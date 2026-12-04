@@ -5,4 +5,4 @@
 - Cartão Viagem e Motor (arraste para trocar): autonomia e jeito de dirigir
 - Bipes do radar sem atraso e também com o Android Auto na frente
 - Backup e restauração das configurações pelo pendrive
-- Correções de erros
+- Tela sempre ligada com o Rumo aberto e correções de erros
