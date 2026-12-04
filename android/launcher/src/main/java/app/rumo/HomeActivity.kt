@@ -299,7 +299,13 @@ class HomeActivity : ComponentActivity(), HomeActions {
             gps.start()
         }
         if (result[Manifest.permission.READ_EXTERNAL_STORAGE] == true) loadMapData()
+        // Pediu a procura do scanner: com o que faltava concedido, procura sem precisar tocar de novo
+        if (searchAfterPermission) {
+            searchAfterPermission = false
+            if (missingScanPermissions().isEmpty()) carSearch() else state.toast = "Sem a permissão, o Android não deixa procurar o scanner"
+        }
     }
+    private var searchAfterPermission = false
 
     private val packagesChanged = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -1679,6 +1685,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private fun startObd() {
         val scanner = state.obdScanner ?: return
         if (obd.running) return
+        // No Android 12 ou mais novo, sem a permissão de Bluetooth a conexão falharia a cada tentativa
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+        ) return
         obd.start(scanner.address)
     }
 
@@ -1700,14 +1710,24 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
     private fun averageKm(km: Int) = km.coerceIn(TripDiary.RANGE_KM_MIN, TripDiary.RANGE_KM_MAX)
 
+    /** O que o Android ainda exige para procurar e ligar no scanner (no 12 ou mais novo, Bluetooth além da localização). */
+    private fun missingScanPermissions(): List<String> = buildList {
+        add(Manifest.permission.ACCESS_FINE_LOCATION)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            add(Manifest.permission.BLUETOOTH_SCAN)
+            add(Manifest.permission.BLUETOOTH_CONNECT)
+        }
+    }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+
     override fun carSearch() {
         if ((state.gps.speedKmh ?: 0) >= PARKED_BELOW_KMH) {
             state.toast = "Procurar o scanner só com o carro parado"
             return
         }
-        if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            permissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION))
-            state.toast = "Permita a localização (o Android a exige para procurar) e toque de novo"
+        val missing = missingScanPermissions()
+        if (missing.isNotEmpty()) {
+            searchAfterPermission = true
+            permissions.launch(missing.toTypedArray())
             return
         }
         cancelObdSearch?.invoke()
