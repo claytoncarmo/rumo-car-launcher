@@ -98,18 +98,20 @@ fun CarSheet(s: HomeState, a: HomeActions) {
                 Ico(Icons.x, 30.dp, p.text)
             }
         }
-        if (s.carView == 1) DiaryView(s, a, parked) else Row(
+        if (s.carView == 1) DiaryView(s, a, parked) else TwoPanes(
             Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, bottom = 22.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            // Esquerda: scanner e consumo
-            Column(Modifier.weight(0.9f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                ScannerSection(s, a, parked)
-                OilSection(s, a, parked) { editingOil = true }
-                FuelSection(s, a)
-            }
-            // Direita: os dados do carro
-            Box(Modifier.weight(1.3f).fillMaxHeight()) {
+            gap = 20.dp, firstWeight = 0.9f, secondWeight = 1.3f, portraitWeights = 1f to 1f,
+            first = { m ->
+                // Esquerda (em pé, em cima): scanner e consumo
+                Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    ScannerSection(s, a, parked)
+                    OilSection(s, a, parked) { editingOil = true }
+                    FuelSection(s, a)
+                }
+            },
+        ) { m ->
+            // Direita (em pé, embaixo): os dados do carro
+            Box(m) {
                 if (o.supported.isEmpty()) {
                     Txt(
                         when {
@@ -530,11 +532,11 @@ private fun DiaryView(s: HomeState, a: HomeActions, parked: Boolean) {
             confirmClear = false
         }
     }
-    Row(
+    TwoPanes(
         Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, bottom = 22.dp),
-        horizontalArrangement = Arrangement.spacedBy(20.dp),
-    ) {
-        Column(Modifier.weight(0.9f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        gap = 20.dp, firstWeight = 0.9f, secondWeight = 1.3f, portraitWeights = 1.15f to 0.85f,
+        first = { m ->
+        Column(m.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             SummarySection("Esta semana", TripDiary.summary(trips, TripDiary.weekStart(today, zone), Long.MAX_VALUE))
             SummarySection("Este mês", TripDiary.summary(trips, TripDiary.monthStart(today, zone), Long.MAX_VALUE))
             SectionCard("Como funciona") {
@@ -557,7 +559,9 @@ private fun DiaryView(s: HomeState, a: HomeActions, parked: Boolean) {
                 }
             }
         }
-        Box(Modifier.weight(1.3f).fillMaxHeight()) {
+        },
+    ) { m ->
+        Box(m) {
             if (trips.isEmpty()) {
                 Txt(
                     if (s.obdScanner == null) "Escolha o scanner OBD2 em Agora para o diário começar."

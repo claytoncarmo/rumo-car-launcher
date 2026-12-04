@@ -18,6 +18,9 @@ const val DESIGN_HEIGHT_DP = 720f
  */
 const val PHONE_FIT_HEIGHT_DP = 620f
 
+/** Em pé, o que tem de caber é a largura: o layout vertical é desenhado para uns 600 dp de largura. */
+const val PHONE_FIT_WIDTH_PORTRAIT_DP = 600f
+
 /**
  * Celular: encolhe dp e sp para a tela do multimídia caber (um celular deitado tem uns 400 dp de altura, contra os
  * 720 do desenho; o alvo é [PHONE_FIT_HEIGHT_DP], um pouco abaixo, para as coisas ficarem maiores). Fontes,
@@ -29,7 +32,12 @@ const val PHONE_FIT_HEIGHT_DP = 620f
 fun DesignFit(content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val native = LocalDensity.current
-        val fit = minOf(constraints.maxWidth / DESIGN_WIDTH_DP, constraints.maxHeight / PHONE_FIT_HEIGHT_DP)
+        val portrait = constraints.maxWidth < constraints.maxHeight
+        val fit = if (portrait) {
+            constraints.maxWidth / PHONE_FIT_WIDTH_PORTRAIT_DP
+        } else {
+            minOf(constraints.maxWidth / DESIGN_WIDTH_DP, constraints.maxHeight / PHONE_FIT_HEIGHT_DP)
+        }
         val scale = minOf(native.density, fit)
         CompositionLocalProvider(LocalDensity provides Density(scale, fontScale = 1f)) { content() }
     }

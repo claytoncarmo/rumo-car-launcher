@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -45,7 +47,7 @@ fun UpdatePopup(s: HomeState, a: HomeActions) {
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.width(660.dp).card(p).swallowTouches().padding(28.dp),
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().widthIn(max = 660.dp).card(p).swallowTouches().padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {

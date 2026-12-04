@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <!-- Só da versão de celular: o player do rádio online vem dentro do Rumo (no multimídia é o app à parte
          app.rumo.webradio). O som continua com o Rumo fora da tela (serviço em primeiro plano) e o Wi-Fi não dorme. -->
@@ -8,6 +9,12 @@
 
     <!-- usesCleartextTraffic: boa parte das rádios online só transmite por http -->
     <application android:usesCleartextTraffic="true">
+        <!-- Celular: gira com o aparelho, em pé ou deitado (respeita o bloqueio de rotação). No multimídia a tela é
+             sempre deitada (sensorLandscape, no manifesto comum) -->
+        <activity
+            android:name="app.rumo.HomeActivity"
+            android:screenOrientation="fullUser"
+            tools:replace="android:screenOrientation" />
         <service
             android:name="app.rumo.webradio.WebRadioService"
             android:exported="false"

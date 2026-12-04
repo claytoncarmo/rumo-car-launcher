@@ -18,6 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.ColumnScope
@@ -353,6 +354,8 @@ interface HomeActions {
 private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 private val DATE = DateTimeFormatter.ofPattern("EEE, d 'de' MMM", PT_BR)
 private val DOCK_WIDTH = 112.dp
+/** Menu do celular em pé: uma barra na base, no lugar da coluna da esquerda. */
+private val DOCK_HEIGHT = 112.dp
 private const val VOLUME_DRAG_DP = 56
 /** Arrasto horizontal no cartão Viagem | Motor que troca a aba. */
 private const val CARD_SWIPE_DP = 56
@@ -407,10 +410,11 @@ fun HomeScreen(s: HomeState, a: HomeActions) {
     val night = s.theme.night(s.now.hour, isSystemInDarkTheme(), s.headlight)
     val p = if (night) Night else Day
     CompositionLocalProvider(LocalPalette provides p) {
-        Box(Modifier.fillMaxSize().background(p.bg)) {
-            Row(Modifier.fillMaxSize()) {
-                Dock(s, a)
-                Column(Modifier.weight(1f).fillMaxHeight()) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(p.bg)) {
+            // Celular em pé: menu na base e cartões empilhados (o resto da tela decide pelo LocalPortrait)
+            val portrait = BuildConfig.PHONE && maxWidth < maxHeight
+            CompositionLocalProvider(LocalPortrait provides portrait) {
+                val content: @Composable ColumnScope.() -> Unit = {
                     StatusBar(s, a)
                     Box(Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
                         HomeCards(s, a, night, mapAllowed)
@@ -426,11 +430,28 @@ fun HomeScreen(s: HomeState, a: HomeActions) {
                         s.probe?.let { ProbeSheet(s.probeTitle, it) { s.probe = null } }
                     }
                 }
+                if (portrait) {
+                    Column(Modifier.fillMaxSize()) {
+                        content()
+                        BottomDock(s, a)
+                    }
+                } else {
+                    Row(Modifier.fillMaxSize()) {
+                        Dock(s, a)
+                        Column(Modifier.weight(1f).fillMaxHeight()) { content() }
+                    }
+                }
+                if (s.volumeOpen) {
+                    VolumeControl(
+                        s, a,
+                        if (portrait) Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = DOCK_HEIGHT + 12.dp)
+                        else Modifier.align(Alignment.CenterStart).padding(start = DOCK_WIDTH + 12.dp),
+                    )
+                }
+                if (s.settingsMenu) SettingsMenu(s, a)
+                if (s.updateOpen) UpdatePopup(s, a)
+                s.toast?.let { Toast(it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (portrait) DOCK_HEIGHT else 0.dp)) }
             }
-            if (s.volumeOpen) VolumeControl(s, a, Modifier.align(Alignment.CenterStart).padding(start = DOCK_WIDTH + 12.dp))
-            if (s.settingsMenu) SettingsMenu(s, a)
-            if (s.updateOpen) UpdatePopup(s, a)
-            s.toast?.let { Toast(it, Modifier.align(Alignment.BottomCenter)) }
         }
     }
 }
@@ -551,27 +572,7 @@ private fun Dock(s: HomeState, a: HomeActions) {
             .width(DOCK_WIDTH)
             .fillMaxHeight()
             .drawBehind { drawLine(p.line, Offset(size.width - 0.5f, 0f), Offset(size.width - 0.5f, size.height), 1f) }
-            // Arrastar o dedo para a direita no menu abre o controle de volume
-            .pointerInput(Unit) {
-                val threshold = VOLUME_DRAG_DP.dp.toPx()
-                var total = 0f
-                var opened = false
-                detectHorizontalDragGestures(
-                    onDragStart = {
-                        total = 0f
-                        opened = false
-                    },
-                    onHorizontalDrag = { _, dx ->
-                        total += dx
-                        if (!opened && total > threshold) {
-                            opened = true
-                            s.volumeOpen = true
-                            s.volumeTick++
-                            a.volume(0)
-                        }
-                    },
-                )
-            }
+            .volumeSwipe(s, a)
             .padding(top = 14.dp, bottom = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -596,6 +597,56 @@ private fun Dock(s: HomeState, a: HomeActions) {
                 contentAlignment = Alignment.Center,
             ) {
                 Ico(Icons.mic, 34.dp, p.onAccent)
+            }
+        }
+    }
+}
+
+/** Arrastar o dedo para a direita no menu abre o controle de volume. */
+private fun Modifier.volumeSwipe(s: HomeState, a: HomeActions): Modifier = pointerInput(Unit) {
+    val threshold = VOLUME_DRAG_DP.dp.toPx()
+    var total = 0f
+    var opened = false
+    detectHorizontalDragGestures(
+        onDragStart = {
+            total = 0f
+            opened = false
+        },
+        onHorizontalDrag = { _, dx ->
+            total += dx
+            if (!opened && total > threshold) {
+                opened = true
+                s.volumeOpen = true
+                s.volumeTick++
+                a.volume(0)
+            }
+        },
+    )
+}
+
+/** Menu do celular em pé: os mesmos itens da coluna, em fila na base da tela. */
+@Composable
+private fun BottomDock(s: HomeState, a: HomeActions) {
+    val p = LocalPalette.current
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(DOCK_HEIGHT)
+            .drawBehind { drawLine(p.line, Offset(0f, 0.5f), Offset(size.width, 0.5f), 1f) }
+            .volumeSwipe(s, a),
+        horizontalArrangement = Arrangement.SpaceEvenly,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        DockItem(Icons.home, "Início", s.sheet == Sheet.NONE) { s.sheet = Sheet.NONE }
+        DockItem(Icons.nav, "Mapas", false) { a.openZlink() }
+        DockItem(Icons.radio, "Rádio", s.sheet == Sheet.RADIO) { a.openRadioScreen() }
+        DockItem(Icons.music, "Música", s.sheet == Sheet.AUDIO) { s.sheet = Sheet.AUDIO }
+        if (s.hasVoice) {
+            Box(
+                Modifier.size(72.dp).clip(CircleShape).background(p.accent).clickable { a.voice() },
+                contentAlignment = Alignment.Center,
+            ) {
+                Ico(Icons.mic, 32.dp, p.onAccent)
             }
         }
     }
@@ -669,12 +720,22 @@ private fun StatusBar(s: HomeState, a: HomeActions) {
 /** Layout "Mapa em foco" do protótipo: mapa à esquerda; mídia e cartão inteligente à direita. */
 @Composable
 private fun HomeCards(s: HomeState, a: HomeActions, night: Boolean, mapAllowed: Boolean) {
+    // Linha de baixo no rádio: texto da emissora ou, se for favorita, o nome dela ("Favorito N"); "Rádio parado" no mudo
+    val radioLine = if (s.radioMuted) "Rádio parado" else Favorites.line(s.favorites, s.radio?.khz, s.radio?.text)
+    val detected = BuildConfig.PHONE || s.usageAccess || s.sourceLive
+    if (LocalPortrait.current) {
+        // Em pé: mapa em cima, mídia e viagem embaixo
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            MapCard(s, a, night, mapAllowed, Modifier.weight(0.95f).fillMaxWidth())
+            MediaCard(s.source, s.radio, radioLine, s.web, detected, a, Modifier.weight(0.55f).fillMaxWidth())
+            TripCard(s, a, Modifier.weight(0.5f).fillMaxWidth())
+        }
+        return
+    }
     Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         MapCard(s, a, night, mapAllowed, Modifier.weight(1.6f).fillMaxHeight())
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            // Linha de baixo no rádio: texto da emissora ou, se for favorita, o nome dela ("Favorito N"); "Rádio parado" no mudo
-            val radioLine = if (s.radioMuted) "Rádio parado" else Favorites.line(s.favorites, s.radio?.khz, s.radio?.text)
-            MediaCard(s.source, s.radio, radioLine, s.web, BuildConfig.PHONE || s.usageAccess || s.sourceLive, a, Modifier.weight(1.12f).fillMaxWidth())
+            MediaCard(s.source, s.radio, radioLine, s.web, detected, a, Modifier.weight(1.12f).fillMaxWidth())
             TripCard(s, a, Modifier.weight(1f).fillMaxWidth())
         }
     }

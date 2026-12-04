@@ -136,10 +136,12 @@ fun RadioSheet(s: HomeState, a: HomeActions) {
     val parked by remember { derivedStateOf { (s.gps.speedKmh ?: 0) < 5 } }
 
     Box(Modifier.fillMaxSize().card(p).swallowTouches()) {
-        Row(Modifier.fillMaxSize().padding(start = 28.dp, end = 14.dp, top = 14.dp, bottom = 18.dp)) {
-            if (web) WebPanel(s, a, Modifier.weight(1f).fillMaxHeight()) else StationPanel(s, a, Modifier.weight(1f).fillMaxHeight())
-            Spacer(Modifier.width(24.dp))
-            Column(Modifier.weight(1.15f).fillMaxHeight()) {
+        TwoPanes(
+            Modifier.fillMaxSize().padding(start = 28.dp, end = 14.dp, top = 14.dp, bottom = 18.dp),
+            gap = 24.dp, firstWeight = 1f, secondWeight = 1.15f,
+            first = { m -> if (web) WebPanel(s, a, m) else StationPanel(s, a, m) },
+        ) { m ->
+            Column(m) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     if (web) {
                         TabButton("Favoritas (${s.webFavorites.size})", webTab == 0) { webTab = 0 }

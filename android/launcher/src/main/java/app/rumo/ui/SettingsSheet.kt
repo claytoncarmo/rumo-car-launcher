@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -122,8 +123,9 @@ fun SettingsSheet(s: HomeState, a: HomeActions) {
                 Ico(Icons.x, 30.dp, p.text)
             }
         }
+        // Rola de lado quando as abas não cabem (celular em pé)
         Row(
-            Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, bottom = 14.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 14.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             SettingsTab.entries.forEach { TabPill(it.label, tab == it) { tab = it } }
@@ -132,30 +134,43 @@ fun SettingsSheet(s: HomeState, a: HomeActions) {
             Box(Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, bottom = 22.dp)) { PointsTab(s, a) }
             return@Column
         }
-        Row(
-            Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, bottom = 22.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-        ) {
-            TabColumn {
-                if (tab == SettingsTab.SETTINGS) {
-                    RadarSection(s, a)
-                    CarSettingsSection(s, a)
-                } else if (tab == SettingsTab.UPDATES) {
-                    AppSection(s, a)
-                } else {
-                    DiagnosticsSection(s, a)
-                }
+        val left: @Composable ColumnScope.() -> Unit = {
+            if (tab == SettingsTab.SETTINGS) {
+                RadarSection(s, a)
+                CarSettingsSection(s, a)
+            } else if (tab == SettingsTab.UPDATES) {
+                AppSection(s, a)
+            } else {
+                DiagnosticsSection(s, a)
             }
-            TabColumn {
-                if (tab == SettingsTab.SETTINGS) {
-                    // Reiniciar o Android é coisa do multimídia
-                    if (!BuildConfig.PHONE) SystemSection(a)
-                    BackupSection(s, a)
-                } else if (tab == SettingsTab.UPDATES) {
-                    DataSection(s, a)
-                } else {
-                    VersionSection(s)
-                }
+        }
+        val right: @Composable ColumnScope.() -> Unit = {
+            if (tab == SettingsTab.SETTINGS) {
+                // Reiniciar o Android é coisa do multimídia
+                if (!BuildConfig.PHONE) SystemSection(a)
+                BackupSection(s, a)
+            } else if (tab == SettingsTab.UPDATES) {
+                DataSection(s, a)
+            } else {
+                VersionSection(s)
+            }
+        }
+        if (LocalPortrait.current) {
+            // Em pé, as duas colunas viram uma só, que rola
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(start = 28.dp, end = 28.dp, bottom = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                left()
+                right()
+            }
+        } else {
+            Row(
+                Modifier.fillMaxSize().padding(start = 28.dp, end = 28.dp, bottom = 22.dp),
+                horizontalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                TabColumn(left)
+                TabColumn(right)
             }
         }
     }

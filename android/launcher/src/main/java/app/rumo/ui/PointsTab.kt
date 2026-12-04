@@ -152,9 +152,9 @@ private fun PointEditor(s: HomeState, a: HomeActions, index: Int, onClose: () ->
             confirming = false
         }
     }
-    Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+    TwoPanes(Modifier.fillMaxSize(), gap = 20.dp, firstWeight = 1f, secondWeight = 1f, first = { m ->
         Column(
-            Modifier.weight(1f).fillMaxSize().verticalScroll(rememberScrollState()),
+            m.verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             SectionCard("Tipo") {
@@ -194,8 +194,9 @@ private fun PointEditor(s: HomeState, a: HomeActions, index: Int, onClose: () ->
                 )
             }
         }
+    }) { m ->
         // Sem rolagem: o mapa ocupa o que sobra e "Voltar à lista" e "Apagar ponto" ficam sempre à vista
-        Column(Modifier.weight(1f).fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(m, verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PointPreview(s, a, index, pt, Modifier.weight(1f))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 PillButton("Voltar à lista", enabled = true, primary = false, onClick = onClose)
