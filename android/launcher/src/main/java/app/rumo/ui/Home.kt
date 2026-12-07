@@ -742,11 +742,11 @@ private fun HomeCards(s: HomeState, a: HomeActions, night: Boolean, mapAllowed: 
     val radioLine = if (s.radioMuted) "Rádio parado" else Favorites.line(s.favorites, s.radio?.khz, s.radio?.text)
     val detected = BuildConfig.PHONE || s.usageAccess || s.sourceLive
     if (LocalPortrait.current) {
-        // Em pé: mapa em cima, mídia e viagem embaixo
+        // Em pé: mapa em cima, viagem e depois mídia (deitado, a ordem é a outra: mídia em cima, viagem embaixo)
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             MapCard(s, a, night, mapAllowed, Modifier.weight(0.95f).fillMaxWidth())
-            MediaCard(s.source, s.radio, radioLine, s.web, detected, a, Modifier.weight(0.55f).fillMaxWidth())
             TripCard(s, a, Modifier.weight(0.5f).fillMaxWidth())
+            MediaCard(s.source, s.radio, radioLine, s.web, detected, a, Modifier.weight(0.55f).fillMaxWidth())
         }
         return
     }
