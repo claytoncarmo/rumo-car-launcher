@@ -492,8 +492,8 @@ private fun RadarSection(s: HomeState, a: HomeActions) {
         ) { a.setRadarBackground(!s.radarBackground) }
         SwitchRow(
             if (BuildConfig.PHONE) "Balão por cima de outros apps" else "Balão por cima do Android Auto",
-            "Mostra o limite do radar e a sua velocidade, da distância do aviso até você passar por ele; acima do limite, em " +
-                "vermelho. Arraste o balão para mudar o lugar.",
+            "Mostra o limite do radar, a distância até ele e a sua velocidade, da distância do aviso até você passar por ele; " +
+                "acima do limite, em vermelho. Arraste o balão para mudar o lugar.",
             s.radarBubble,
         ) { a.setRadarBubble(!s.radarBubble) }
         if (s.radarBubble) {

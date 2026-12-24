@@ -1,7 +1,10 @@
 package app.rumo.core
 
-/** O que o balão mostra: o limite do radar e a velocidade; [over]: acima do limite (em vermelho). */
-data class BubbleView(val limit: Int, val speedKmh: Int) {
+/**
+ * O que o balão mostra: o limite do radar, a velocidade e a distância até ele em metros (null depois de passar);
+ * [over]: acima do limite (em vermelho).
+ */
+data class BubbleView(val limit: Int, val speedKmh: Int, val distanceM: Int?) {
     val over: Boolean get() = speedKmh > limit
 }
 
@@ -107,14 +110,14 @@ class BubbleTrack(zoneM: Int = RadarSettings.ZONE_DEFAULT) {
         held?.let { if (nowMs < heldUntil) return it }
         held = null
         heldRadar = null
-        return radar?.let { BubbleView(it.limit, speed) }
+        return radar?.let { BubbleView(it.limit, speed, distanceM.toInt()) }
     }
 
     /** O mesmo radar cadastrado duas vezes (OSM e MapaRadar) é uma passagem só: vale a primeira. */
     private fun hold(r: Radar, speedKmh: Int, nowMs: Long): Boolean {
         val last = heldRadar
         if (last != null && nowMs < heldUntil && Geo.distanceM(last.lat, last.lon, r.lat, r.lon) <= SAME_M) return false
-        held = BubbleView(r.limit, speedKmh)
+        held = BubbleView(r.limit, speedKmh, null)
         heldRadar = r
         heldUntil = nowMs + HOLD_MS
         return true
@@ -122,7 +125,7 @@ class BubbleTrack(zoneM: Int = RadarSettings.ZONE_DEFAULT) {
 
     companion object {
         /** Quanto o balão fica depois de o carro passar pelo radar. */
-        const val HOLD_MS = 3_000L
+        const val HOLD_MS = 5_000L
         /** Passou: o radar ficou de lado ou para trás (graus) depois de o carro chegar a esta distância dele. */
         private const val PASSED_ANGLE = 70.0
         private const val PASSED_M = 60.0

@@ -91,6 +91,7 @@ import app.rumo.device.RadioNow
 import app.rumo.device.RadioStation
 import app.rumo.device.SourceInfo
 import app.rumo.core.MarkSpot
+import app.rumo.core.BubbleView
 import app.rumo.core.DisabledRadars
 import app.rumo.core.Radar
 import app.rumo.core.RadarAlert
@@ -1593,7 +1594,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
             onMissing = { Toast.makeText(applicationContext, "É só um exemplo: nenhum radar foi desativado", Toast.LENGTH_LONG).show() },
         )
         sampleBubble = sample
-        sample.show(60, 72, over = true)
+        sample.show(BubbleView(limit = 60, speedKmh = 72, distanceM = 250))
         alertLog.add("exemplo do balão: pedido por ${BUBBLE_SAMPLE_MS / 1000} s")
         // Na vista principal, e não no escopo da tela: tem que sumir também com outro app na frente
         window.decorView.postDelayed({ sample.hide() }, BUBBLE_SAMPLE_MS)

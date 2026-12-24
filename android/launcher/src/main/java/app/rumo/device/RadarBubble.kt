@@ -19,6 +19,8 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.rumo.BuildConfig
 import app.rumo.core.BubblePlace
+import app.rumo.core.BubbleView
+import app.rumo.core.formatDistance
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
@@ -42,6 +44,7 @@ class RadarBubble(
     private var root: View? = null
     private var limitText: TextView? = null
     private var speedText: TextView? = null
+    private var distanceText: TextView? = null
     private var frame: GradientDrawable? = null
     private var shownOver: Boolean? = null
     private var params: WindowManager.LayoutParams? = null
@@ -63,12 +66,15 @@ class RadarBubble(
         onMenu(open)
     }
 
-    /** Mostra (ou atualiza) o limite do radar e a velocidade; [over]: acima do limite, em vermelho. */
-    fun show(limit: Int, speedKmh: Int, over: Boolean) {
+    /** Mostra (ou atualiza) o limite do radar, a velocidade (em vermelho acima do limite) e a distância até ele. */
+    fun show(now: BubbleView) {
         if (failed) return
         val view = root ?: build().also { root = it }
-        limitText?.setTextIfNew(limit.toString())
-        speedText?.setTextIfNew(speedKmh.toString())
+        val over = now.over
+        limitText?.setTextIfNew(now.limit.toString())
+        speedText?.setTextIfNew(now.speedKmh.toString())
+        // Depois de passar, a velocidade fica parada na da passagem: o texto diz por quê
+        distanceText?.setTextIfNew(now.distanceM?.let(::formatDistance) ?: "passou")
         if (over != shownOver) {
             shownOver = over
             speedText?.setTextColor(if (over) RED_ON_DARK else Color.WHITE)
@@ -144,6 +150,16 @@ class RadarBubble(
         // Três algarismos: a pílula não muda de largura ao passar de 99
         val speed = text(60, Color.WHITE).apply { minWidth = px(108) }
         val unit = text(18, Color.LTGRAY).apply { text = "km/h" }
+        // Largura para "1,0 km" e "passou": a pílula não muda de tamanho enquanto o radar se aproxima
+        val distance = text(28, Color.WHITE).apply {
+            minWidth = px(100)
+            gravity = Gravity.START
+        }
+        val side = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(unit)
+            addView(distance, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(4) })
+        }
         val pill = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -155,10 +171,11 @@ class RadarBubble(
             }.also { frame = it }
             addView(sign, LinearLayout.LayoutParams(px(76), px(76)))
             addView(speed, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(10) })
-            addView(unit, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(6) })
+            addView(side, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(6) })
         }
         limitText = sign
         speedText = speed
+        distanceText = distance
 
         fun button(label: String, color: Int, onClick: () -> Unit) = text(24, Color.WHITE).apply {
             text = label

@@ -25,7 +25,7 @@ class BubbleTrackTest {
         t.at(50, 50, radars, 0)
         assertNull(t.view(0))
         t.at(110, 50, radars, 1_000)
-        assertEquals(BubbleView(60, 50), t.view(1_000))
+        assertEquals(BubbleView(60, 50, 289), t.view(1_000))
         assertFalse(t.view(1_000)!!.over)
         // O velocímetro muda entre duas posições
         t.onSpeed(61)
@@ -33,18 +33,18 @@ class BubbleTrackTest {
     }
 
     @Test
-    fun holdsThePassingSpeedForThreeSeconds() {
+    fun holdsThePassingSpeedForFiveSeconds() {
         val t = BubbleTrack(300)
         val radars = listOf(radarAt(400))
         t.at(300, 50, radars, 0)
         t.at(395, 55, radars, 1_000)
         // Passou: 5 m antes a 55 km/h, 10 m depois a 70 km/h
         assertTrue(t.at(410, 70, radars, 2_000))
-        assertEquals(BubbleView(60, 55), t.view(2_000))
+        assertEquals(BubbleView(60, 55, null), t.view(2_000))
         t.onSpeed(80)
         t.at(430, 80, radars, 3_000)
-        assertEquals(BubbleView(60, 55), t.view(4_999))
-        assertNull(t.view(5_000))
+        assertEquals(BubbleView(60, 55, null), t.view(6_999))
+        assertNull(t.view(7_000))
     }
 
     @Test
@@ -91,8 +91,8 @@ class BubbleTrackTest {
         t.at(395, 55, radars, 0)
         assertTrue(t.at(408, 58, radars, 1_000))
         assertFalse(t.at(425, 65, radars, 2_000))
-        assertEquals(55, t.view(3_999)!!.speedKmh)
-        assertNull(t.view(4_000))
+        assertEquals(55, t.view(5_999)!!.speedKmh)
+        assertNull(t.view(6_000))
     }
 
     @Test
@@ -102,8 +102,8 @@ class BubbleTrackTest {
         t.at(395, 55, radars, 0)
         assertTrue(t.at(410, 55, radars, 1_000))
         assertEquals(60, t.view(1_000)!!.limit)
-        t.at(450, 50, radars, 4_000)
-        assertEquals(BubbleView(40, 50), t.view(4_000))
+        t.at(480, 50, radars, 6_000)
+        assertEquals(BubbleView(40, 50, 119), t.view(6_000))
     }
 
     @Test

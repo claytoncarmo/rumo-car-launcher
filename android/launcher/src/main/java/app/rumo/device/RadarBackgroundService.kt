@@ -194,10 +194,10 @@ class RadarBackgroundService : Service() {
         val v = track.view(now)
         if (b.menuOpen) {
             // Com o botão à vista, o balão fica no radar tocado até ele fechar
-            if (v != null && track.shownRadar(now)?.id == menuRadar?.id) b.show(v.limit, v.speedKmh, v.over)
+            if (v != null && track.shownRadar(now)?.id == menuRadar?.id) b.show(v)
             return
         }
-        if (v != null) b.show(v.limit, v.speedKmh, v.over) else b.hide()
+        if (v != null) b.show(v) else b.hide()
     }
 
     private fun onBubbleMenu(open: Boolean) {

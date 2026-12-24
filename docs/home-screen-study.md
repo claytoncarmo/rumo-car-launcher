@@ -249,7 +249,7 @@ Avaliação qualitativa da **tela inicial** de cada sistema. ● presente e bem 
 | Acima do limite (+ tolerância escolhida: 0, 5 ou 7 km/h) | Sua velocidade em vermelho ao lado da placa, pulsando | Nenhum |
 | Radar ou lombada eletrônica a menos de 300/500/800 m | Alerta amarelo com distância, tipo e limite do radar; ícone no mapa | Um aviso curto (dois tons); opção de voz: "Radar fixo a 500 metros. Limite 60." |
 | Acima do limite do radar dentro da zona de aviso | Alerta fica vermelho: "Reduza · radar 60 km/h" | Bipes que aceleram e ficam mais agudos conforme o radar se aproxima, como um sensor de estacionamento: de ~1 por segundo (1,3 kHz) na borda da zona até ~8 por segundo (2 kHz) em cima do radar. Param ao ficar no limite ou passar o radar |
-| Android Auto aberto | Só o balão opcional com o limite do radar e a velocidade, da distância do aviso até passar pelo radar | Os bipes de "acima do limite do radar" (podem ser desligados se o Waze/Maps já avisa) |
+| Android Auto aberto | Só o balão opcional com o limite do radar, a distância até ele e a velocidade, da distância do aviso até passar pelo radar | Os bipes de "acima do limite do radar" (podem ser desligados se o Waze/Maps já avisa) |
 
 Detalhes:
 - O vermelho usa 1 km/h de histerese para não piscar exatamente no limite.
