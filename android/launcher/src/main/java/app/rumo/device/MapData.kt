@@ -3,6 +3,7 @@ package app.rumo.device
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import app.rumo.core.Contour
+import app.rumo.core.DisabledRadars
 import app.rumo.core.Geo
 import app.rumo.core.MapaRadar
 import app.rumo.core.RadarCache
@@ -10,6 +11,7 @@ import app.rumo.core.nearestWayHint
 import app.rumo.core.Radar
 import app.rumo.core.RadarKind
 import app.rumo.core.Run
+import app.rumo.core.UserPoint
 import app.rumo.core.Way
 import app.rumo.core.decodePoints
 import app.rumo.core.decodePointsV1
@@ -35,11 +37,17 @@ class MapData private constructor(val dir: File, private val regions: List<Regio
     @Volatile private var baseRadars: List<Radar> = osmRadars
     @Volatile private var mineRadars: List<Radar> = emptyList()
 
+    @Volatile private var disabledPoints: List<UserPoint> = emptyList()
+
     /**
-     * Radares do OSM e, depois de [setMapaRadar], também os do MapaRadar, mais os pontos do usuário ([setMine]).
-     * Lida na thread do GPS: a lista é trocada inteira, nunca alterada.
+     * Os que avisam: radares do OSM e, depois de [setMapaRadar], também os do MapaRadar, mais os pontos do usuário
+     * ([setMine]), sem os que o dono desativou ([setDisabled]). Lida na thread do GPS: a lista é trocada inteira, nunca alterada.
      */
     @Volatile var radars: List<Radar> = osmRadars
+        private set
+
+    /** Os desativados pelo dono: não avisam, mas continuam no mapa. */
+    @Volatile var disabled: List<Radar> = emptyList()
         private set
 
     /** Só os de base (OSM e MapaRadar) e só os do usuário: o mapa os desenha em fontes separadas. */
@@ -50,14 +58,29 @@ class MapData private constructor(val dir: File, private val regions: List<Regio
     @Synchronized
     fun setMapaRadar(merged: List<Radar>) {
         baseRadars = merged
-        radars = baseRadars + mineRadars
+        combine()
     }
 
     /** Troca os pontos marcados pelo usuário (já como radares). */
     @Synchronized
     fun setMine(mine: List<Radar>) {
         mineRadars = mine
-        radars = baseRadars + mineRadars
+        combine()
+    }
+
+    /** Troca a lista de radares desativados (com dezenas de milhares de radares: chamar fora da thread principal). */
+    @Synchronized
+    fun setDisabled(points: List<UserPoint>) {
+        disabledPoints = points
+        combine()
+    }
+
+    private fun combine() {
+        val all = baseRadars + mineRadars
+        val points = disabledPoints
+        val (off, on) = if (points.isEmpty()) emptyList<Radar>() to all else all.partition { DisabledRadars.isDisabled(points, it) }
+        disabled = off
+        radars = on
     }
 
     // Poucas células por vez: o carro anda ~1 célula por minuto a 60 km/h
@@ -66,10 +89,13 @@ class MapData private constructor(val dir: File, private val regions: List<Regio
     }
 
     /** Trechos de via a até [radiusM] do ponto. Chamar fora da thread principal. */
-    fun runsNear(lat: Double, lon: Double, radiusM: Double): List<Run> {
+    fun runsNear(lat: Double, lon: Double, radiusM: Double): List<Run> = runsIn(Geo.cellsAround(lat, lon, radiusM))
+
+    /** Trechos de via das células. Fora da thread principal; a tela inicial e o serviço de fora da tela chamam cada um da sua. */
+    fun runsIn(wanted: Collection<Long>): List<Run> = synchronized(cells) {
         val out = ArrayList<Run>()
-        for (c in Geo.cellsAround(lat, lon, radiusM)) out += cells.getOrPut(c) { loadCell(c) }
-        return out
+        for (c in wanted) out += cells.getOrPut(c) { loadCell(c) }
+        out
     }
 
     fun close() = regions.forEach { it.close() }

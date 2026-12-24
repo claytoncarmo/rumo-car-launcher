@@ -11,11 +11,15 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
+import android.widget.Toast
 import app.rumo.core.BubbleTrack
 import app.rumo.core.Radar
 import app.rumo.core.RadarAlert
+import app.rumo.core.RadarRoads
 import app.rumo.core.RadarWatch
+import app.rumo.core.RoadMatcher
 import app.rumo.shared.Alerts
+import java.util.concurrent.Executors
 
 /**
  * O que continua com o Rumo fora da tela (o Android Auto ou outro app na frente): um serviço em primeiro plano, com
@@ -32,8 +36,8 @@ import app.rumo.shared.Alerts
 class RadarBackgroundService : Service() {
     /** O que a tela inicial passa ao serviço. */
     class Config(
-        /** Os radares, lidos a cada posição. */
-        val radars: () -> List<Radar>,
+        /** Os radares e as vias (lidos a cada posição); null sem os dados do mapa. */
+        val data: MapData?,
         val zoneM: Int,
         val marginKmh: Int,
         val beeps: Boolean,
@@ -42,6 +46,8 @@ class RadarBackgroundService : Service() {
         val car: Boolean,
         /** Velocidade do carro pelo scanner, se lida há pouco; null vale a do GPS. */
         val carSpeed: () -> Int?,
+        /** O dono disse, no balão, que este radar não existe. */
+        val onMissing: (Radar) -> Unit,
         /** O Android recusou o serviço: nada continua fora da tela. */
         val onRefused: () -> Unit,
         val log: (String) -> Unit,
@@ -57,6 +63,17 @@ class RadarBackgroundService : Service() {
     private val track = BubbleTrack()
     private val handler = Handler(Looper.getMainLooper())
     private val refreshBubble = Runnable { showBubble() }
+    /** O radar do balão quando o dono abriu o botão "Radar não existe": é dele que o botão fala, mesmo depois de passar. */
+    private var menuRadar: Radar? = null
+
+    // As vias vêm do banco: fora da thread principal. O resto (radar, bipes e balão) é nela
+    private val roadsThread = Executors.newSingleThreadExecutor()
+    private val matcher = RoadMatcher()
+    private val radarRoads = RadarRoads()
+    private var gpsOk = false
+    private var otherRoad: Set<Long> = emptySet()
+    // Desativados pelo balão: calados na hora, antes de a lista sem eles chegar
+    private val missing = HashSet<Long>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -92,7 +109,7 @@ class RadarBackgroundService : Service() {
         if (cfg == null) {
             cfg = c
             if (c.beeps) alerts = Alerts(this) { c.log("[fora da tela] som: $it") }
-            if (c.bubble) bubble = RadarBubble(this) { c.log("[fora da tela] $it") }
+            if (c.bubble) bubble = RadarBubble(this, { c.log("[fora da tela] $it") }, ::onBubbleMenu, ::onRadarMissing)
             // Só com a leitura do carro ligada, o GPS não faz falta
             if (c.beeps || c.bubble) gps = Gps(this, ::onGps).also { it.start() }
             c.log("[fora da tela] ligado: ${parts(c)} ${alerts?.audioState().orEmpty()}")
@@ -110,17 +127,37 @@ class RadarBackgroundService : Service() {
         val lat = info.lat
         val lon = info.lon
         if (info.status != GpsStatus.OK || lat == null || lon == null) {
+            gpsOk = false
             track.onGpsLost()
             react(null, 0)
             return
         }
         if (!fix) return
+        gpsOk = true
+        val d = c.data ?: return
+        roadsThread.execute {
+            val skip = try {
+                val road = matcher.update(lat, lon, info.bearing, info.speedKmh ?: 0, d.runsNear(lat, lon, RoadMatcher.MAX_DISTANCE_M + 10))
+                radarRoads.update(lat, lon, info.bearing, road, c.zoneM, d.radars, d::runsIn)
+            } catch (e: RuntimeException) {
+                // Banco fechado (a tela inicial acabou): sem as vias, todo radar à frente avisa
+                emptySet()
+            }
+            handler.post { if (cfg != null && gpsOk) onPosition(c, d, info, lat, lon, skip) }
+        }
+    }
+
+    private fun onPosition(c: Config, d: MapData, info: GpsInfo, lat: Double, lon: Double, skip: Set<Long>) {
+        (skip - otherRoad).takeIf { it.isNotEmpty() }?.let { c.log("[fora da tela] radar: na via ao lado, sem aviso: $it") }
+        otherRoad = skip
+        val silent = skip + missing
         val speed = c.carSpeed() ?: info.speedKmh ?: 0
-        val entered = watch.update(lat, lon, info.bearing, speed, c.radars())
+        val radars = d.radars
+        val entered = watch.update(lat, lon, info.bearing, speed, radars, silent)
         val now = watch.current
         val r = now?.radar
         if (entered && r != null) c.log("[fora da tela] radar: entrou id=${r.id} a ${now.distanceM} m, vel=$speed limite=${r.limit}")
-        if (bubble != null && track.onFix(lat, lon, info.bearing, speed, c.radars(), SystemClock.elapsedRealtime())) {
+        if (bubble != null && track.onFix(lat, lon, info.bearing, speed, radars, SystemClock.elapsedRealtime(), silent)) {
             c.log("[fora da tela] balão: passou pelo radar, fica mais ${BubbleTrack.HOLD_MS / 1000} s (vel=${track.view(SystemClock.elapsedRealtime())?.speedKmh})")
             // Some na hora certa, sem depender da próxima posição
             handler.removeCallbacks(refreshBubble)
@@ -153,8 +190,33 @@ class RadarBackgroundService : Service() {
 
     private fun showBubble() {
         val b = bubble ?: return
-        val v = track.view(SystemClock.elapsedRealtime())
+        val now = SystemClock.elapsedRealtime()
+        val v = track.view(now)
+        if (b.menuOpen) {
+            // Com o botão à vista, o balão fica no radar tocado até ele fechar
+            if (v != null && track.shownRadar(now)?.id == menuRadar?.id) b.show(v.limit, v.speedKmh, v.over)
+            return
+        }
         if (v != null) b.show(v.limit, v.speedKmh, v.over) else b.hide()
+    }
+
+    private fun onBubbleMenu(open: Boolean) {
+        if (open) {
+            menuRadar = track.shownRadar(SystemClock.elapsedRealtime())
+        } else {
+            menuRadar = null
+            showBubble()
+        }
+    }
+
+    /** "Radar não existe": cala já; a lista sem ele chega em seguida ([MapData.setDisabled]). */
+    private fun onRadarMissing() {
+        val r = menuRadar ?: return
+        missing += r.id
+        track.drop(r)
+        if (alert?.radar?.id == r.id) react(null, 0)
+        cfg?.onMissing?.invoke(r)
+        Toast.makeText(applicationContext, "Radar desativado. Para ativar de novo, toque nele no mapa do Rumo.", Toast.LENGTH_LONG).show()
     }
 
     private fun finish() {
@@ -168,7 +230,8 @@ class RadarBackgroundService : Service() {
     override fun onDestroy() {
         if (instance === this) instance = null
         nearRadar = false
-        handler.removeCallbacks(refreshBubble)
+        handler.removeCallbacksAndMessages(null)
+        roadsThread.shutdown()
         alerts?.stop()
         bubble?.hide()
         gps?.stop()

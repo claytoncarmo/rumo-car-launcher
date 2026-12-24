@@ -113,4 +113,27 @@ class BubbleTrackTest {
         t.onGpsLost()
         assertNull(t.view(0))
     }
+
+    @Test
+    fun disabledRadarLeavesAtOnce() {
+        val t = BubbleTrack(300)
+        val r = radarAt(400)
+        t.at(200, 50, listOf(r), 0)
+        assertEquals(r, t.shownRadar(0))
+        t.drop(r)
+        assertNull(t.view(0))
+        // A lista sem ele chega depois
+        t.at(210, 50, emptyList(), 1_000)
+        assertNull(t.view(1_000))
+    }
+
+    @Test
+    fun radarOfAnotherRoadHasNoBubble() {
+        val t = BubbleTrack(300)
+        val r = radarAt(400)
+        t.at(200, 50, listOf(r), 0)
+        // Só agora se soube que ele é da via ao lado
+        t.onFix(lat0, lon0 + 210 * dLon, 90f, 50, listOf(r), 1_000, setOf(r.id))
+        assertNull(t.view(1_000))
+    }
 }

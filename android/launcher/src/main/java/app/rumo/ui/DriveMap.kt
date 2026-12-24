@@ -37,6 +37,8 @@ import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.sources.GeoJsonSource
 import java.io.File
+import kotlin.math.abs
+import kotlin.math.hypot
 
 /** Altura do carro no card (fração a partir do topo): o mapa mostra mais o que vem pela frente. */
 const val CAR_Y = 0.7f
@@ -58,7 +60,10 @@ class MapStart(val lat: Double, val lon: Double, val bearing: Double)
  * com um mapa que ninguém vê.
  *
  * [radars] (dezenas de milhares: OSM e MapaRadar) e [mine] (os pontos marcados pelo usuário, poucos) ficam em fontes
- * separadas: editar um ponto reenvia só a lista pequena.
+ * separadas: editar um ponto reenvia só a lista pequena. [disabled] (os que o dono desativou, poucos) são desenhados
+ * apagados por cima da bolinha normal deles, também para não reenviar a lista grande.
+ *
+ * [onMap] entrega o mapa pronto, para quem trata os toques saber que radar foi tocado ([radarAt]).
  */
 @Composable
 fun DriveMap(
@@ -73,6 +78,8 @@ fun DriveMap(
     preview: Boolean = false,
     previewZoom: Double = PREVIEW_ZOOM,
     active: Boolean = true,
+    disabled: List<Radar> = emptyList(),
+    onMap: (MapLibreMap?) -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -95,6 +102,7 @@ fun DriveMap(
             getMapAsync { m ->
                 m.uiSettings.setAllGesturesEnabled(false)
                 map = m
+                onMap(m)
             }
         }
     }
@@ -115,6 +123,7 @@ fun DriveMap(
             val state = lifecycle.currentState
             if (state.isAtLeast(Lifecycle.State.RESUMED)) view.onPause()
             if (state.isAtLeast(Lifecycle.State.STARTED)) view.onStop()
+            onMap(null)
             view.onDestroy()
         }
     }
@@ -146,6 +155,9 @@ fun DriveMap(
     }
     LaunchedEffect(style, mine) {
         style?.getSourceAs<GeoJsonSource>(MINE_SOURCE)?.setGeoJson(radarsGeoJson(mine))
+    }
+    LaunchedEffect(style, disabled) {
+        style?.getSourceAs<GeoJsonSource>(DISABLED_SOURCE)?.setGeoJson(radarsGeoJson(disabled))
     }
 
     // Última câmera pedida: lat, lon, rumo, zoom e recuo
@@ -185,6 +197,26 @@ fun DriveMap(
 
     AndroidView(factory = { view }, modifier = modifier.fillMaxSize().onSizeChanged { height = it.height })
 }
+
+/**
+ * O radar das listas desenhado mais perto do toque ([x], [y], em pixels do mapa), a até [reach] pixels; null se não há
+ * nenhum ali ou se o mapa está longe demais para mostrar radares.
+ */
+internal fun MapLibreMap.radarAt(x: Float, y: Float, reach: Float, radars: Sequence<Radar>): Radar? {
+    val camera = cameraPosition
+    val center = camera.target ?: return null
+    if (camera.zoom < RADAR_MIN_ZOOM) return null
+    return radars
+        .filter { abs(it.lat - center.latitude) < TOUCH_DEG && abs(it.lon - center.longitude) < TOUCH_DEG }
+        .map { r -> projection.toScreenLocation(LatLng(r.lat, r.lon)).let { r to hypot(it.x - x, it.y - y) } }
+        .filter { it.second <= reach }
+        .minByOrNull { it.second }?.first
+}
+
+/** Os radares aparecem a partir deste zoom. */
+private const val RADAR_MIN_ZOOM = 12
+/** Um toque no card cai bem dentro disto em volta do centro do mapa (graus). */
+private const val TOUCH_DEG = 0.1
 
 private const val FPS = 30
 
@@ -289,13 +321,14 @@ internal fun mapStyle(mapFiles: List<File>, fontsDir: File, night: Boolean): Str
     val land = """{"id":"land","type":"background","paint":{"background-color":"${c.land}"}}"""
     val layers = (
         listOf(land) + water + rivers + casingMinor + casingMajor + minor + major + highway + names +
-            radarLayers(RADAR_SOURCE, "radar") + radarLayers(MINE_SOURCE, "mine")
+            radarLayers(RADAR_SOURCE, "radar") + radarLayers(MINE_SOURCE, "mine") +
+            radarLayers(DISABLED_SOURCE, "disabled", disabled = true)
         ).joinToString(",\n")
     return """
     {
       "version": 8,
       "glyphs": $glyphs,
-      "sources": {$sources${if (sources.isEmpty()) "" else ","}"$RADAR_SOURCE": $empty, "$MINE_SOURCE": $empty},
+      "sources": {$sources${if (sources.isEmpty()) "" else ","}"$RADAR_SOURCE": $empty, "$MINE_SOURCE": $empty, "$DISABLED_SOURCE": $empty},
       "layers": [
         $layers
       ]
@@ -308,6 +341,9 @@ internal const val RADAR_SOURCE = "radars"
 
 /** Fonte GeoJSON dos pontos marcados pelo usuário, desenhados por cima dos radares. */
 internal const val MINE_SOURCE = "mine"
+
+/** Fonte GeoJSON dos radares desativados pelo dono, por cima das outras duas. */
+internal const val DISABLED_SOURCE = "disabled"
 
 /** Cores do tema nas camadas do estilo já carregado: trocar entre claro e escuro sem recarregar mapa e radares. */
 private fun applyColors(style: Style, count: Int, night: Boolean) {
@@ -331,19 +367,19 @@ private fun applyColors(style: Style, count: Int, night: Boolean) {
 
 /**
  * Radares e demais pontos de atenção (pedágio, polícia, lombada…) por cima das ruas e dos nomes: um círculo por tipo e,
- * dentro dele, o limite (radares) ou uma letra (L lombada, S câmera de semáforo, P polícia, $ pedágio).
+ * dentro dele, o limite (radares) ou uma letra (L lombada, S câmera de semáforo, P polícia, $ pedágio). [disabled]: cinza-escuro com um ×.
  */
-private fun radarLayers(source: String, prefix: String): List<String> {
+private fun radarLayers(source: String, prefix: String, disabled: Boolean = false): List<String> {
     val kind = """["get","kind"]"""
     // amarelo: radar fixo e lombada eletrônica; laranja: semáforo com radar e radar móvel; cinza: lombada; vermelho:
     // câmera de semáforo; azul: polícia; verde: pedágio
-    val color = """["match",$kind,0,"#FACC15",1,"#FACC15",5,"#FACC15",2,"#F97316",3,"#EA580C",4,"#9CA3AF",6,"#EF4444",7,"#3B82F6",8,"#10B981","#FACC15"]"""
-    val ink = """["match",$kind,6,"#FFFFFF",7,"#FFFFFF",8,"#FFFFFF","#1A1400"]"""
+    val color = if (disabled) "\"#4B5563\"" else """["match",$kind,0,"#FACC15",1,"#FACC15",5,"#FACC15",2,"#F97316",3,"#EA580C",4,"#9CA3AF",6,"#EF4444",7,"#3B82F6",8,"#10B981","#FACC15"]"""
+    val ink = if (disabled) "\"#E5E7EB\"" else """["match",$kind,6,"#FFFFFF",7,"#FFFFFF",8,"#FFFFFF","#1A1400"]"""
     // As lombadas comuns são muitas: círculos menores
     val radius = """["interpolate",["linear"],["zoom"],12,["match",$kind,4,2.5,5],15,["match",$kind,4,5,10],17,["match",$kind,4,8,15]]"""
-    val label = """["case",[">",["get","lim"],0],["to-string",["get","lim"]],["match",$kind,6,"S",7,"P",8,"${'$'}",""]]"""
+    val label = if (disabled) "\"×\"" else """["case",[">",["get","lim"],0],["to-string",["get","lim"]],["match",$kind,6,"S",7,"P",8,"${'$'}",""]]"""
     return listOf(
-        """{"id":"$prefix-dot","type":"circle","source":"$source","minzoom":12,
+        """{"id":"$prefix-dot","type":"circle","source":"$source","minzoom":$RADAR_MIN_ZOOM,
          "paint":{"circle-color":$color,"circle-radius":$radius,"circle-stroke-color":"#FFFFFF","circle-stroke-width":2,
                   "circle-pitch-alignment":"map"}}""",
         """{"id":"$prefix-text","type":"symbol","source":"$source","minzoom":14,

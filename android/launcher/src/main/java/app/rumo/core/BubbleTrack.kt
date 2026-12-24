@@ -36,13 +36,21 @@ class BubbleTrack(zoneM: Int = RadarSettings.ZONE_DEFAULT) {
     /** Com um radar à frente (fora os segundos depois da passagem). */
     val tracking: Boolean get() = radar != null
 
-    /** Uma posição nova; devolve true se o carro acabou de passar pelo radar (o balão fica por mais [HOLD_MS]). */
-    fun onFix(lat: Double, lon: Double, bearing: Float?, speedKmh: Int, radars: List<Radar>, nowMs: Long): Boolean {
+    /**
+     * Uma posição nova; devolve true se o carro acabou de passar pelo radar (o balão fica por mais [HOLD_MS]). [skip]:
+     * ids que não valem agora (os da via ao lado).
+     */
+    fun onFix(
+        lat: Double, lon: Double, bearing: Float?, speedKmh: Int, radars: List<Radar>, nowMs: Long, skip: Set<Long> = emptySet(),
+    ): Boolean {
         if (radars !== source) {
             source = radars
             enforcing = radars.filter { it.enforcesSpeed }
+            // O radar pode ter acabado de sair da lista (desativado ou apagado)
+            radar?.let { r -> if (enforcing.none { it.id == r.id }) radar = null }
         }
-        watch.update(lat, lon, bearing, speedKmh, enforcing)
+        if (radar?.id in skip) radar = null
+        watch.update(lat, lon, bearing, speedKmh, enforcing, skip)
         var passed = false
         radar?.let { r ->
             val d = Geo.distanceM(lat, lon, r.lat, r.lon)
@@ -74,6 +82,18 @@ class BubbleTrack(zoneM: Int = RadarSettings.ZONE_DEFAULT) {
     /** Leitura do velocímetro entre duas posições. */
     fun onSpeed(speedKmh: Int) {
         speed = speedKmh
+    }
+
+    /** O radar do balão agora (o que está à frente ou o da passagem). */
+    fun shownRadar(nowMs: Long): Radar? = if (held != null && nowMs < heldUntil) heldRadar else radar
+
+    /** Tira [r] do balão na hora (o dono o desativou). */
+    fun drop(r: Radar) {
+        if (heldRadar?.id == r.id) {
+            held = null
+            heldRadar = null
+        }
+        if (radar?.id == r.id) radar = null
     }
 
     /** Sem posição do GPS: não dá para saber onde está o radar. */

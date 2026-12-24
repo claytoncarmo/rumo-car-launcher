@@ -33,8 +33,8 @@ object Backup {
         "tank_liters", "tank_raw_full", "average_km",
     )
 
-    /** Arquivos do dono que entram (pontos marcados e diário de viagens). */
-    val FILES: Set<String> = setOf(UserPoints.FILE, "trips.csv")
+    /** Arquivos do dono que entram (pontos marcados, radares desativados e diário de viagens). */
+    val FILES: Set<String> = setOf(UserPoints.FILE, DisabledRadars.FILE, "trips.csv")
 
     /** `rumo-backup.txt`, `rumo-backup-previous.txt`, o antigo `rumo-backup-anterior.txt` ou uma cópia renomeada (`rumo-backup (1).txt`). */
     fun isBackupName(name: String): Boolean = name.startsWith("rumo-backup") && name.endsWith(".txt")

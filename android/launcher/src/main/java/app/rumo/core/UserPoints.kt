@@ -58,8 +58,10 @@ object UserPoints {
     // Ids próprios (fora dos do OSM, positivos, e dos do MapaRadar, que são o número da linha negativo)
     private const val ID_BASE = -(1L shl 40)
 
-    fun encode(points: List<UserPoint>): String = buildString {
-        append("# Rumo: pontos marcados no aparelho. longitude,latitude,Tipo - limite kmh@limite,sentido (graus; vazio = os dois),dia\n")
+    const val HEADER = "# Rumo: pontos marcados no aparelho. longitude,latitude,Tipo - limite kmh@limite,sentido (graus; vazio = os dois),dia\n"
+
+    fun encode(points: List<UserPoint>, header: String = HEADER): String = buildString {
+        append(header)
         for (p in points) {
             val desc = MapaRadar.describe(p.kind, p.limit) ?: continue
             append(String.format(Locale.ROOT, "%.6f,%.6f,%s,", p.lon, p.lat, desc))

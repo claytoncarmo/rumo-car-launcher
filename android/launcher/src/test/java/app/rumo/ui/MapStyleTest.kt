@@ -18,8 +18,8 @@ class MapStyleTest {
     fun oneSourcePerStateAndCorrectPaths() {
         val style = JSONObject(mapStyle(listOf(sc, pr), fonts, night = false))
         val sources = style.getJSONObject("sources")
-        // um mapa por estado, mais a fonte dos radares e a dos pontos do usuário
-        assertEquals(4, sources.length())
+        // um mapa por estado, mais as fontes dos radares, dos pontos do usuário e dos desativados
+        assertEquals(5, sources.length())
         assertEquals("pmtiles://file://" + sc.absolutePath, sources.getJSONObject("osm0").getString("url"))
         assertEquals("pmtiles://file://" + pr.absolutePath, sources.getJSONObject("osm1").getString("url"))
         assertTrue(style.getString("glyphs").startsWith("file://" + fonts.absolutePath))
@@ -65,6 +65,8 @@ class MapStyleTest {
         assertTrue(text > dot)
         // Os pontos do usuário por cima dos radares da base
         assertTrue(layers.indexOf("mine-dot") > text)
+        // O desativado cobre a bolinha normal dele
+        assertTrue(layers.indexOf("disabled-dot") > layers.indexOf("mine-text"))
     }
 
     @Test

@@ -20,6 +20,7 @@ import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.KeyEvent
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -90,7 +91,10 @@ import app.rumo.device.RadioNow
 import app.rumo.device.RadioStation
 import app.rumo.device.SourceInfo
 import app.rumo.core.MarkSpot
+import app.rumo.core.DisabledRadars
+import app.rumo.core.Radar
 import app.rumo.core.RadarAlert
+import app.rumo.core.RadarRoads
 import app.rumo.core.RadarKind
 import app.rumo.core.RadarSettings
 import app.rumo.core.radarLabel
@@ -206,6 +210,19 @@ class HomeActivity : ComponentActivity(), HomeActions {
     }
     @Volatile private var minePoints: List<UserPoint>? = null
     private fun minePointsLoaded(): List<UserPoint> = minePoints ?: pointsStore.load().also { minePoints = it }
+
+    // Radares que o dono disse que não existem: o mesmo caminho dos pontos marcados
+    private val disabledStore by lazy {
+        UserPointsStore(
+            listOf(File(Storage.rumoDir(), DisabledRadars.FILE), File(filesDir, DisabledRadars.FILE)),
+            DisabledRadars.HEADER,
+        )
+    }
+    // Só na thread drive
+    private var disabledPoints: List<UserPoint>? = null
+    private fun disabledPointsLoaded(): List<UserPoint> = disabledPoints ?: disabledStore.load().also { disabledPoints = it }
+    private val radarRoads = RadarRoads()
+    private var otherRoad: Set<Long> = emptySet()
     private val matcher = RoadMatcher()
     private val radars = RadarWatch()
     private val overSpeed = OverSpeed()
@@ -595,8 +612,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
             RadarBackgroundService.start(
                 this,
                 RadarBackgroundService.Config(
-                    radars = { d?.radars.orEmpty() }, zoneM = state.radarZoneM, marginKmh = state.radarMarginKmh,
+                    data = d, zoneM = state.radarZoneM, marginKmh = state.radarMarginKmh,
                     beeps = beeps, bubble = bubble, car = car, carSpeed = ::carSpeedFresh, onRefused = refused, log = alertLog::add,
+                    onMissing = { setRadarDisabled(it, true) },
                 ),
             )
         } catch (e: Exception) {
@@ -1569,7 +1587,11 @@ class HomeActivity : ComponentActivity(), HomeActions {
             return
         }
         sampleBubble?.hide()
-        val sample = RadarBubble(this) { alertLog.add("exemplo do $it") }
+        val sample = RadarBubble(
+            this,
+            log = { alertLog.add("exemplo do $it") },
+            onMissing = { Toast.makeText(applicationContext, "É só um exemplo: nenhum radar foi desativado", Toast.LENGTH_LONG).show() },
+        )
         sampleBubble = sample
         sample.show(60, 72, over = true)
         alertLog.add("exemplo do balão: pedido por ${BUBBLE_SAMPLE_MS / 1000} s")
@@ -1608,8 +1630,45 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 if (bothWays) -1 else spot.bearing ?: -1,
                 LocalDate.now().toString(),
             )
+            // Marcado de novo onde o dono tinha dito que não havia radar: volta a valer
+            withContext(drive) {
+                val old = disabledPointsLoaded()
+                val list = UserPoints.toRadars(listOf(point)).fold(old, DisabledRadars::remove)
+                if (list.size != old.size) {
+                    disabledPoints = list
+                    data?.setDisabled(list)
+                    disabledStore.save(list)
+                }
+            }
             savePoints(UserPoints.add(state.myPoints, point))
             state.toast = "${UserPoints.label(point)} salvo"
+        }
+    }
+
+    override fun setRadarDisabled(radar: Radar, disabled: Boolean) {
+        state.radarChoice = null
+        if (disabled && state.radar?.radar?.id == radar.id) {
+            // Cala já, sem esperar a próxima posição
+            state.radar = null
+            alarm(null)
+        }
+        alertLog.add("radar: ${if (disabled) "desativado" else "ativado de novo"} pelo dono id=${radar.id} ${radarLabel(radar.kind)} limite=${radar.limit}")
+        lifecycleScope.launch {
+            val saved = withContext(drive) {
+                val old = disabledPointsLoaded()
+                val list = if (disabled) DisabledRadars.add(old, radar, LocalDate.now().toString()) else DisabledRadars.remove(old, radar)
+                disabledPoints = list
+                data?.setDisabled(list)
+                if (disabled) radars.forget(radar)
+                disabledStore.save(list)
+            }
+            data?.let { state.disabledRadars = it.disabled }
+            if (!onScreen) return@launch
+            state.toast = when {
+                saved == 0 -> "Não foi possível guardar a escolha: vale só até reiniciar"
+                disabled -> "Radar desativado. Toque nele no mapa para ativar de novo"
+                else -> "Radar ativado de novo"
+            }
         }
     }
 
@@ -1669,9 +1728,13 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 data?.setMine(UserPoints.toRadars(list))
                 // O radar à frente pode ser um que acabou de sair da lista
                 radars.reset()
+                radarRoads.reset()
                 pointsStore.save(list)
             }
-            data?.let { state.mineRadars = it.mine }
+            data?.let {
+                state.mineRadars = it.mine
+                state.disabledRadars = it.disabled
+            }
             if (saved == 0) state.toast = "Não foi possível guardar os pontos"
         }
     }
@@ -2199,6 +2262,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
             val note = withContext(Dispatchers.IO) {
                 val files = LinkedHashMap<String, String>()
                 pointsStore.load().takeIf { it.isNotEmpty() }?.let { files[UserPoints.FILE] = UserPoints.encode(it) }
+                disabledStore.load().takeIf { it.isNotEmpty() }?.let { files[DisabledRadars.FILE] = UserPoints.encode(it, DisabledRadars.HEADER) }
                 if (trips.isNotEmpty()) files[diaryFile.name] = TripDiary.encode(trips)
                 val text = Backup.encode(version, LocalDateTime.now().withNano(0).toString(), allPrefs, files)
                 val dirs = backupDirs()
@@ -2261,6 +2325,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }
         e.commit()
         c.files[UserPoints.FILE]?.let { pointsStore.save(UserPoints.decode(it)) }
+        c.files[DisabledRadars.FILE]?.let { disabledStore.save(UserPoints.decode(it)) }
         c.files[diaryFile.name]?.let { SavedFiles.write(null, diaryFile, it) }
         return "Configurações restauradas: ${c.prefs.size} configurações e ${c.files.size} arquivos"
     }
@@ -2552,8 +2617,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
             } ?: return@launch
             // Os dados podem ter sido recarregados enquanto isso
             if (data !== found) return@launch
-            found.setMapaRadar(merged)
+            withContext(drive) { found.setMapaRadar(merged) }
+            if (data !== found) return@launch
             state.radars = found.base
+            state.disabledRadars = found.disabled
         }
     }
 
@@ -2571,12 +2638,17 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 data?.close()
                 matcher.reset()
                 radars.reset()
-                MapData.open(this@HomeActivity)?.also { it.setMine(UserPoints.toRadars(minePointsLoaded())) }.also { data = it }
+                radarRoads.reset()
+                MapData.open(this@HomeActivity)?.also {
+                    it.setMine(UserPoints.toRadars(minePointsLoaded()))
+                    it.setDisabled(disabledPointsLoaded())
+                }.also { data = it }
             }
             state.mapFiles = found?.mapFiles.orEmpty()
             state.fontsDir = found?.fontsDir
             state.radars = found?.base.orEmpty()
             state.mineRadars = found?.mine.orEmpty()
+            state.disabledRadars = found?.disabled.orEmpty()
             if (found != null) joinMapaRadar(found)
             state.mapStatus = if (found == null) MapStatus.MISSING else MapStatus.READY
             state.road = null
@@ -2737,7 +2809,11 @@ class HomeActivity : ComponentActivity(), HomeActions {
                     Triple<RoadMatch?, RadarAlert?, Boolean>(null, null, false)
                 } else {
                     val road = matcher.update(lat, lon, info.bearing, speed, d.runsNear(lat, lon, RoadMatcher.MAX_DISTANCE_M + 10))
-                    val entered = radars.update(lat, lon, info.bearing, speed, d.radars)
+                    val list = d.radars
+                    val skip = radarRoads.update(lat, lon, info.bearing, road, radars.zoneM, list, d::runsIn)
+                    (skip - otherRoad).takeIf { it.isNotEmpty() }?.let { alertLog.add("radar: na via ao lado, sem aviso: $it") }
+                    otherRoad = skip
+                    val entered = radars.update(lat, lon, info.bearing, speed, list, skip)
                     Triple(road, radars.current, entered)
                 }
             }

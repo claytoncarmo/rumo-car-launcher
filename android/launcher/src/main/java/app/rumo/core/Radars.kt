@@ -98,9 +98,12 @@ class RadarWatch(zoneM: Int = RadarSettings.ZONE_DEFAULT, marginKmh: Int = Radar
      */
     private val announced = HashMap<Long, Radar>()
 
-    /** Devolve true quando acabou de entrar na zona de um radar ainda não avisado (hora do aviso curto). */
-    fun update(lat: Double, lon: Double, bearing: Float?, speedKmh: Int, radars: List<Radar>): Boolean {
-        val prev = current?.radar
+    /**
+     * Devolve true quando acabou de entrar na zona de um radar ainda não avisado (hora do aviso curto). [skip]: ids que
+     * não valem agora (os da via ao lado, [RadarRoads]).
+     */
+    fun update(lat: Double, lon: Double, bearing: Float?, speedKmh: Int, radars: List<Radar>, skip: Set<Long> = emptySet()): Boolean {
+        val prev = current?.radar?.takeIf { it.id !in skip }
         if (bearing == null) {
             // Sem rumo (parado): mantém o radar atual com a distância nova
             current = prev?.let { alertFor(it, Geo.distanceM(lat, lon, it.lat, it.lon), speedKmh) }
@@ -112,7 +115,7 @@ class RadarWatch(zoneM: Int = RadarSettings.ZONE_DEFAULT, marginKmh: Int = Radar
             // Com dezenas de milhares de pontos (vários estados), descarta os longe antes da conta de distância
             if (abs(r.lat - lat) > MAX_DEG || abs(r.lon - lon) > MAX_DEG) continue
             val d = Geo.distanceM(lat, lon, r.lat, r.lon)
-            if (d > zoneOf(r) || d >= bestD) continue
+            if (d > zoneOf(r) || d >= bestD || r.id in skip) continue
             // Já em cima do radar o rumo até ele fica instável: aceita mais
             val maxOff = if (d < NEAR_M) 70.0 else 30.0
             if (Geo.angleDiff(bearing.toDouble(), Geo.bearing(lat, lon, r.lat, r.lon)) > maxOff) continue
@@ -127,6 +130,12 @@ class RadarWatch(zoneM: Int = RadarSettings.ZONE_DEFAULT, marginKmh: Int = Radar
         val entered = best != null && best.id !in announced
         if (best != null) announced[best.id] = best
         return entered
+    }
+
+    /** Larga [r] (o dono o desativou): se for ativado de novo, avisa como novo. Os outros radares seguem como estão. */
+    fun forget(r: Radar) {
+        if (current?.radar?.id == r.id) current = null
+        announced.remove(r.id)
     }
 
     fun reset() {

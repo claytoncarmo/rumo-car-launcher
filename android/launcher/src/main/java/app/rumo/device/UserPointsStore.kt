@@ -6,11 +6,11 @@ import java.io.File
 import java.io.IOException
 
 /**
- * Guarda os pontos do usuário em mais de um arquivo ao mesmo tempo (a pasta Rumo da memória interna, que também
+ * Guarda os pontos do usuário (os marcados e os radares desativados, cada lista com os seus arquivos) em mais de um arquivo ao mesmo tempo (a pasta Rumo da memória interna, que também
  * sobrevive a desinstalar o app, e a pasta privada do app, que não depende da permissão de arquivos). Ao ler vale o
  * arquivo mais recente. Atualizar o app não mexe em nenhum dos dois.
  */
-class UserPointsStore(private val files: List<File>) {
+class UserPointsStore(private val files: List<File>, private val header: String = UserPoints.HEADER) {
 
     /** Os pontos do arquivo mais recente que se consegue ler (vazio se não há nenhum). */
     fun load(): List<UserPoint> {
@@ -27,7 +27,7 @@ class UserPointsStore(private val files: List<File>) {
     /** Grava em todos os arquivos (sem deixar um arquivo pela metade) e devolve em quantos conseguiu. */
     @Synchronized
     fun save(points: List<UserPoint>): Int {
-        val text = UserPoints.encode(points)
+        val text = UserPoints.encode(points, header)
         var saved = 0
         for (f in files) {
             try {

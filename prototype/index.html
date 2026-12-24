@@ -888,7 +888,7 @@ body.embed .app{padding-block:8px;gap:8px}
               <button class="map-app press" data-act="aa" aria-label="Abrir Android Auto"><svg class="ic"><use href="#i-cast"/></svg><span>Android Auto</span></button>
               <button class="map-plus press" data-act="mark" aria-label="Marcar ponto aqui"><svg class="ic"><use href="#i-plus"/></svg></button>
               <div class="map-bottom">
-                <div class="radar" id="radar" hidden><span class="rd-ic"><svg class="ic"><use href="#i-radar"/></svg></span><span class="rd-t"><b id="rdD"></b><small id="rdS"></small></span></div>
+                <div class="radar press" id="radar" data-act="radar-tap" hidden><span class="rd-ic"><svg class="ic"><use href="#i-radar"/></svg></span><span class="rd-t"><b id="rdD"></b><small id="rdS"></small></span></div>
                 <span class="lim" id="lim" aria-label="Limite da via" style="margin-left:auto"><b id="limV">--</b><small>km/h</small></span>
               </div>
               <span class="mapfoot">© OpenStreetMap</span>
@@ -933,13 +933,20 @@ body.embed .app{padding-block:8px;gap:8px}
         </div>
         <div class="upd-pop" id="upd" hidden>
           <div class="qs-scrim" data-act="upd-close" style="position:absolute;inset:0"></div>
-          <div class="upd-box" style="position:relative">
+          <div class="upd-box" style="position:relative;z-index:46">
             <div><h3>Nova versão disponível</h3>
               <div class="upd-meta" id="updMeta"></div>
               <div class="upd-cur" id="updCur"></div></div>
             <div class="upd-lb">Novidades</div>
             <ul id="updNotes"></ul>
             <div class="upd-row"><button class="btn-pill primary press" data-act="upd-install">Baixar e instalar</button><button class="btn-pill press" data-act="upd-close">Agora não</button></div>
+          </div>
+        </div>
+        <div class="upd-pop" id="rdPop" hidden>
+          <div class="qs-scrim" data-act="radar-close" style="position:absolute;inset:0"></div>
+          <div class="upd-box" style="position:relative;z-index:46;width:min(600px,92%)">
+            <div><h3 id="rdPopT"></h3><div class="upd-meta" id="rdPopS"></div></div>
+            <div class="upd-row"><button class="btn-pill primary press" data-act="radar-toggle" id="rdPopB" style="flex:1;height:88px;font-size:24px"></button><button class="btn-pill press" data-act="radar-close" style="flex:1;height:88px;font-size:24px">Fechar</button></div>
           </div>
         </div>
         <div class="vol" id="vol" hidden></div>
@@ -975,7 +982,7 @@ body.embed .app{padding-block:8px;gap:8px}
       <button class="dbtn" data-demo="full"><svg><use href="#i-expand"/></svg>Tela cheia</button>
     </div>
   </div>
-  <p class="hint">Toque em Dirigir para começar (o som dos alertas só toca depois de um toque na página). Toque no mapa para abrir o Android Auto; o + marca um radar que falta. Arraste o dedo no menu da esquerda para a direita: volume. Toque longo numa favorita do rádio: dar nome ou remover. No rádio, a aba Online toca rádios pela internet (teste o botão Wi-Fi). No cartão, a aba Motor aparece com o scanner OBD2 lendo o carro; toque para ver tudo, a troca de óleo e o diário de viagens. O ícone de download no topo é o aviso de versão nova. Teclado: D dirigir · A acima do limite · F farol · Esc fecha.</p>
+  <p class="hint">Toque em Dirigir para começar (o som dos alertas só toca depois de um toque na página). Toque no mapa para abrir o Android Auto; toque num radar para dizer que ele não existe; o + marca um que falta. Arraste o dedo no menu da esquerda para a direita: volume. Toque longo numa favorita do rádio: dar nome ou remover. No rádio, a aba Online toca rádios pela internet (teste o botão Wi-Fi). No cartão, a aba Motor aparece com o scanner OBD2 lendo o carro; toque para ver tudo, a troca de óleo e o diário de viagens. O ícone de download no topo é o aviso de versão nova. Teclado: D dirigir · A acima do limite · F farol · Esc fecha.</p>
   <p class="rotate-hint">Gire o celular para ver a tela maior.</p>
 </div>
 <script>
@@ -1417,16 +1424,18 @@ function drawMap() {
   if (cased) { ctx.strokeStyle = MC.casing; ctx.lineWidth = 22; ctx.stroke(); }
   ctx.strokeStyle = MC.diag; ctx.lineWidth = 18; ctx.stroke();
   // radares e pontos marcados: bolinha na cor do tipo, com o limite (ou a letra) dentro, sempre "em pé" na tela
+  // (os desativados ficam apagados, com um ×)
   for (const rd of RADARS) {
-    const p = pointAt(rd.s), dir = segDir(p.i), kd = KINDS[rd.kind];
+    const p = pointAt(rd.s), dir = segDir(p.i), kd = rd.off ? { color: '#4b5563', ink: '#e5e7eb' } : KINDS[rd.kind];
     const near = state.radar && state.radar.id === rd.id, alarm = near && state.radar.alarm;
     ctx.save(); ctx.translate(p.x - dir.y * 24, p.y + dir.x * 24); ctx.rotate(state.cam); ctx.scale(1 / z, 1 / z);
+    const at = ctx.getTransform(); rd.px = at.e; rd.py = at.f;
     ctx.beginPath(); ctx.arc(0, 0, near ? 22 : 17, 0, Math.PI * 2);
     ctx.fillStyle = alarm ? '#dc2626' : kd.color; ctx.fill();
     ctx.lineWidth = 2.5; ctx.strokeStyle = MC.block; ctx.stroke();
     ctx.fillStyle = alarm ? '#ffffff' : kd.ink; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.font = `700 ${near ? 17 : 14}px "Barlow Semi Condensed", Barlow, sans-serif`;
-    ctx.fillText(badgeOf(rd.kind, rd.lim), 0, 1);
+    ctx.fillText(rd.off ? '×' : badgeOf(rd.kind, rd.lim), 0, 1);
     ctx.restore();
   }
   ctx.restore();
@@ -1495,7 +1504,7 @@ const fmtDist = m => m >= 995 ? `${fmt1.format(m / 1000)} km` : `${Math.max(10, 
 const zoneOf = r => KINDS[r.kind].enf ? settings.radarDist : Math.min(settings.radarDist, 300);
 function radarAhead() {
   let best = null;
-  for (const r of RADARS) { const d = mod(r.s - state.s, L) * MPP; if (!best || d < best.d) best = { r, d }; }
+  for (const r of RADARS) { if (r.off) continue; const d = mod(r.s - state.s, L) * MPP; if (!best || d < best.d) best = { r, d }; }
   return best;
 }
 let overOn = false;
@@ -2616,6 +2625,31 @@ function removePoint(uid) {
 /* Menu da engrenagem e volume flutuante */
 /* Aviso de versão nova: ícone ao lado do tema e popup com as novidades (no app vêm do rumo.json) */
 const UPDATE = { name: '0.2.0', date: '02/11 14:30', size: '18 MB', notes: ['Aviso de nova versão no topo da tela, com as novidades', 'Rádio mais estável', 'Mais fluidez no mapa e no GPS', 'Correções de erros'] };
+/* Radar tocado no mapa: dizer que não existe (continua no mapa, sem avisar) ou ativar de novo */
+let rdPick = null, rdPopTimer = null;
+function radarTouched(e) {
+  const b = mapCv.getBoundingClientRect(), k = mapCv.width / b.width;
+  const x = (e.clientX - b.left) * k, y = (e.clientY - b.top) * k, reach = 40 * mapCv.width / mapCv.offsetWidth;
+  let best = null;
+  for (const r of RADARS) { const d = Math.hypot(r.px - x, r.py - y); if (d <= reach && (!best || d < best.d)) best = { r, d }; }
+  return best && best.r;
+}
+function openRadarPop(r) {
+  rdPick = r; const k = KINDS[r.kind];
+  $('#rdPopT').textContent = k.name + (k.enf ? ` · ${r.lim} km/h` : '');
+  $('#rdPopS').textContent = r.off ? 'Desativado: aparece no mapa, mas não avisa.' : 'Se ele não existe, desative: continua no mapa, sem aviso, bipes nem balão.';
+  $('#rdPopB').textContent = r.off ? 'Ativar de novo' : 'Não existe';
+  $('#rdPop').hidden = false;
+  clearTimeout(rdPopTimer); rdPopTimer = setTimeout(closeRadarPop, 15000);
+}
+function closeRadarPop() { rdPick = null; $('#rdPop').hidden = true; clearTimeout(rdPopTimer); }
+function toggleRadar() {
+  const r = rdPick; if (!r) return;
+  r.off = !r.off;
+  if (r.off && state.radar && state.radar.id === r.id) state.radar = null;
+  mapDirty = true; closeRadarPop(); updateSpeedUI();
+  toast(r.off ? 'Radar desativado. Toque nele no mapa para ativar de novo' : 'Radar ativado de novo');
+}
 function closeUpd() { state.upd = false; $('#upd').hidden = true; }
 function initUpd() {
   $('#updMeta').textContent = `${UPDATE.name} · ${UPDATE.date} · ${UPDATE.size}`;
@@ -2672,7 +2706,10 @@ function setSpeeding(on) {
 }
 const ACT = {
   home: () => { closeAA(); closeSheet(); closeMenus(); },
-  aa: () => openAA(),
+  aa: (el, e) => { const r = el && el.id === 'mapCard' && e ? radarTouched(e) : null; if (r) openRadarPop(r); else openAA(); },
+  'radar-tap': () => { const r = state.radar && RADARS.find(x => x.id === state.radar.id); if (r) openRadarPop(r); },
+  'radar-close': () => closeRadarPop(),
+  'radar-toggle': () => toggleRadar(),
   'aa-close': () => closeAA(),
   'radio-sheet': () => openRadio(),
   'audio-sheet': () => openSheet('audio'),
@@ -2842,6 +2879,7 @@ document.addEventListener('keydown', e => {
   else if (k === 'f') { state.headlight = !state.headlight; applyTheme(); }
   else if (k === 'escape') {
     if (state.rename) ACT['rename-cancel']();
+    else if (rdPick) closeRadarPop();
     else if (state.upd) closeUpd();
     else if (state.volOpen || state.gmenu) closeMenus();
     else if (state.aa) closeAA();

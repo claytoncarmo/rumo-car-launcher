@@ -6,16 +6,20 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.rumo.BuildConfig
 import app.rumo.core.BubblePlace
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 /**
@@ -23,9 +27,15 @@ import kotlin.math.roundToInt
  * Quem diz quando aparece é o [app.rumo.core.BubbleTrack]; no resto do tempo não há janela nenhuma. Pede a
  * permissão "Sobrepor a outros apps" ([allowed]). Views comuns, e não Compose: uma janela sem tela não tem o ciclo de
  * vida que o Compose exige. O toque só é do balão em cima dele: arrastar muda o lugar, que fica guardado como fração da
- * tela (vale deitado e em pé). Thread principal.
+ * tela (vale deitado e em pé). Um toque abre, embaixo dele, o botão "Radar não existe" ([onMissing]) por [MENU_MS];
+ * [onMenu] avisa quando ele abre e fecha. Thread principal.
  */
-class RadarBubble(context: Context, private val log: (String) -> Unit = {}) {
+class RadarBubble(
+    context: Context,
+    private val log: (String) -> Unit = {},
+    private val onMenu: (Boolean) -> Unit = {},
+    private val onMissing: () -> Unit = {},
+) {
     private val ctx = context.applicationContext
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val prefs = ctx.getSharedPreferences("rumo", Context.MODE_PRIVATE)
@@ -36,6 +46,22 @@ class RadarBubble(context: Context, private val log: (String) -> Unit = {}) {
     private var shownOver: Boolean? = null
     private var params: WindowManager.LayoutParams? = null
     private var failed = false
+    private var menu: View? = null
+    private val handler = Handler(Looper.getMainLooper())
+    private val closeMenu = Runnable { setMenu(false) }
+
+    /** O botão "Radar não existe" está à vista. */
+    var menuOpen = false
+        private set
+
+    private fun setMenu(open: Boolean) {
+        if (open == menuOpen) return
+        menuOpen = open
+        menu?.visibility = if (open) View.VISIBLE else View.GONE
+        handler.removeCallbacks(closeMenu)
+        if (open) handler.postDelayed(closeMenu, MENU_MS)
+        onMenu(open)
+    }
 
     /** Mostra (ou atualiza) o limite do radar e a velocidade; [over]: acima do limite, em vermelho. */
     fun show(limit: Int, speedKmh: Int, over: Boolean) {
@@ -74,6 +100,9 @@ class RadarBubble(context: Context, private val log: (String) -> Unit = {}) {
     fun hide() {
         if (params == null) return
         params = null
+        handler.removeCallbacks(closeMenu)
+        menuOpen = false
+        menu?.visibility = View.GONE
         try {
             root?.let { wm.removeView(it) }
         } catch (e: IllegalArgumentException) {
@@ -130,17 +159,48 @@ class RadarBubble(context: Context, private val log: (String) -> Unit = {}) {
         }
         limitText = sign
         speedText = speed
-        drag(pill)
-        return pill
+
+        fun button(label: String, color: Int, onClick: () -> Unit) = text(24, Color.WHITE).apply {
+            text = label
+            setPadding(px(24), 0, px(24), 0)
+            background = GradientDrawable().apply {
+                cornerRadius = px(24).toFloat()
+                setColor(color)
+            }
+            setOnClickListener { onClick() }
+        }
+        val actions = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(px(10), px(10), px(10), px(10))
+            background = GradientDrawable().apply {
+                cornerRadius = px(32).toFloat()
+                setColor(BACKGROUND)
+                setStroke(px(2), FRAME)
+            }
+            addView(button("Radar não existe", RED) { onMissing(); setMenu(false) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(80)))
+            addView(button("Fechar", FRAME) { setMenu(false) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(80)).apply { leftMargin = px(10) })
+            visibility = View.GONE
+        }
+        menu = actions
+        val column = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(pill, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(actions, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
+        }
+        drag(pill, column)
+        return column
     }
 
-    @SuppressLint("ClickableViewAccessibility") // só arrasta: não há o que clicar
-    private fun drag(view: View) {
+    /** Arrastar [pill] move a janela ([window] é a raiz dela); um toque sem arrastar abre ou fecha o botão. */
+    @SuppressLint("ClickableViewAccessibility")
+    private fun drag(pill: View, window: View) {
+        val slop = ViewConfiguration.get(ctx).scaledTouchSlop
+        var moved = false
         var fromX = 0f
         var fromY = 0f
         var startX = 0
         var startY = 0
-        view.setOnTouchListener { v, e ->
+        pill.setOnTouchListener { _, e ->
             val p = params ?: return@setOnTouchListener false
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
@@ -148,15 +208,19 @@ class RadarBubble(context: Context, private val log: (String) -> Unit = {}) {
                     fromY = e.rawY
                     startX = p.x
                     startY = p.y
+                    moved = false
                 }
-                MotionEvent.ACTION_MOVE -> {
-                    val (freeX, freeY) = free(v.width, v.height)
+                MotionEvent.ACTION_MOVE -> if (moved || hypot(e.rawX - fromX, e.rawY - fromY) > slop) {
+                    moved = true
+                    val (freeX, freeY) = free(window.width, window.height)
                     p.x = (startX + (e.rawX - fromX).roundToInt()).coerceIn(0, freeX)
                     p.y = (startY + (e.rawY - fromY).roundToInt()).coerceIn(0, freeY)
-                    wm.updateViewLayout(v, p)
+                    wm.updateViewLayout(window, p)
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (p.x != startX || p.y != startY) {
-                    val (freeX, freeY) = free(v.width, v.height)
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (!moved) {
+                    if (e.actionMasked == MotionEvent.ACTION_UP) setMenu(!menuOpen)
+                } else {
+                    val (freeX, freeY) = free(window.width, window.height)
                     prefs.edit()
                         .putFloat(PREF_X, BubblePlace.toFraction(p.x, freeX))
                         .putFloat(PREF_Y, BubblePlace.toFraction(p.y, freeY))
@@ -168,6 +232,8 @@ class RadarBubble(context: Context, private val log: (String) -> Unit = {}) {
     }
 
     companion object {
+        /** Quanto o botão "Radar não existe" fica à vista sem ser tocado. */
+        private const val MENU_MS = 8_000L
         /** Lugar do balão, de 0 a 1 em cada direção (entram no backup). */
         private const val PREF_X = "radar_bubble_x"
         private const val PREF_Y = "radar_bubble_y"

@@ -115,6 +115,8 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import androidx.compose.runtime.rememberUpdatedState
+import org.maplibre.android.maps.MapLibreMap
 
 enum class Sheet { NONE, APPS, AUDIO, PHONE, RADIO, SETTINGS, KEYS, MARK, CAR }
 
@@ -149,6 +151,10 @@ class HomeState {
     var radars by mutableStateOf<List<Radar>>(emptyList())
     /** Pontos marcados pelo usuário, como radares (no mapa, numa fonte à parte). */
     var mineRadars by mutableStateOf<List<Radar>>(emptyList())
+    /** Os que o dono disse que não existem (também estão nas listas acima): apagados no mapa e sem aviso. */
+    var disabledRadars by mutableStateOf<List<Radar>>(emptyList())
+    /** Radar tocado no mapa: popup "Não existe" / "Ativar de novo". */
+    var radarChoice by mutableStateOf<RadarChoice?>(null)
     /** Pontos marcados pelo usuário (só neste aparelho) e o lugar do "+" que abriu a folha de marcar. */
     var myPoints by mutableStateOf<List<UserPoint>>(emptyList())
     var markSpot by mutableStateOf<MarkSpot?>(null)
@@ -264,6 +270,8 @@ class HomeState {
 
 interface HomeActions {
     fun openZlink()
+    /** O dono diz que o radar não existe ([disabled]) ou o ativa de novo. */
+    fun setRadarDisabled(radar: Radar, disabled: Boolean)
     fun openRadio()
     fun openRadioScreen()
     fun radio(cmd: RadioCmd)
@@ -461,6 +469,7 @@ fun HomeScreen(s: HomeState, a: HomeActions) {
                 }
                 if (s.settingsMenu) SettingsMenu(s, a)
                 if (s.updateOpen) UpdatePopup(s, a)
+                if (s.radarChoice != null) RadarPopup(s, a)
                 s.toast?.let { Toast(it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (portrait) DOCK_HEIGHT else 0.dp)) }
             }
         }
@@ -772,7 +781,7 @@ private fun HomeCards(s: HomeState, a: HomeActions, night: Boolean, mapAllowed: 
 /**
  * Mapa passivo: rua atual, placa de limite (à direita) e radar à frente. A velocidade acima do limite fica em
  * vermelho só no cartão Viagem.
- * Tocar em qualquer ponto abre o Android Auto. Sem a pasta Rumo, fica a seta no rumo do GPS.
+ * Tocar num radar abre o popup dele ([RadarPopup]); em qualquer outro ponto, o Android Auto. Sem a pasta Rumo, fica a seta no rumo do GPS.
  */
 @Composable
 private fun MapCard(s: HomeState, a: HomeActions, night: Boolean, mapAllowed: Boolean, modifier: Modifier) {
@@ -781,14 +790,23 @@ private fun MapCard(s: HomeState, a: HomeActions, night: Boolean, mapAllowed: Bo
     val mapFiles = s.mapFiles
     val hasMap = mapFiles.isNotEmpty()
     val road = s.road
+    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    val onTap: (Offset, Float) -> Unit by rememberUpdatedState { at: Offset, reach: Float ->
+        val hit = map?.takeIf { hasMap && mapAllowed }?.radarAt(at.x, at.y, reach, s.radars.asSequence() + s.mineRadars)
+        if (hit == null) {
+            a.openZlink()
+        } else {
+            s.radarChoice = RadarChoice(hit, s.disabledRadars.any { it.id == hit.id })
+        }
+    }
     Box(modifier.card(p, p.mapBlock)) {
-        s.fontsDir?.let { fonts -> if (hasMap && mapAllowed) DriveMap(mapFiles, fonts, s.radars, s.mineRadars, g, s.mapStart, night, active = s.sheet == Sheet.NONE) }
+        s.fontsDir?.let { fonts -> if (hasMap && mapAllowed) DriveMap(mapFiles, fonts, s.radars, s.mineRadars, g, s.mapStart, night, active = s.sheet == Sheet.NONE, disabled = s.disabledRadars, onMap = { map = it }) }
         val fade = p.surface.copy(alpha = 0.92f)
         Box(
             Modifier
                 .matchParentSize()
                 .background(Brush.verticalGradient(0f to fade, 0.26f to Color.Transparent, 0.6f to Color.Transparent, 1f to fade))
-                .clickable { a.openZlink() },
+                .pointerInput(Unit) { detectTapGestures { onTap(it, RADAR_TOUCH.toPx()) } },
         )
         // O mapa é desenhado por baixo da janela e não respeita o recorte: os cantos arredondados são pintados por cima
         Canvas(Modifier.matchParentSize()) {
@@ -888,7 +906,11 @@ private fun MapCard(s: HomeState, a: HomeActions, night: Boolean, mapAllowed: Bo
             if (g.status != GpsStatus.OK) {
                 GpsChip(g, s.satellites, a, Modifier.align(Alignment.CenterStart))
             } else {
-                s.radar?.let { RadarPill(it, Modifier.align(Alignment.CenterStart).padding(end = SIGN_SIZE + 12.dp)) }
+                s.radar?.let {
+                    RadarPill(it, Modifier.align(Alignment.CenterStart).padding(end = SIGN_SIZE + 12.dp)) {
+                        s.radarChoice = RadarChoice(it.radar, disabled = false)
+                    }
+                }
                 road?.let { LimitSign(it.limit, it.estimated, Modifier.align(Alignment.CenterEnd)) }
             }
         }
@@ -900,6 +922,8 @@ private fun MapCard(s: HomeState, a: HomeActions, night: Boolean, mapAllowed: Bo
 
 private val SIGN_RED = Color(0xFFD7262E)
 private val SIGN_SIZE = 96.dp
+/** Alcance do toque num radar do mapa (a bolinha tem uns 10 dp de raio). */
+private val RADAR_TOUCH = 40.dp
 
 /** Placa R-19 (velocidade máxima). Estimado = padrão do CTB para o tipo de via, sem o limite no OSM. */
 @Composable
@@ -921,9 +945,9 @@ private fun radarText(r: RadarAlert): String {
     return if (r.alarm) "Reduza · ${label.lowercase(PT_BR)}$limit" else "$label$limit"
 }
 
-/** Radar à frente: distância e limite; vermelho quando acima do limite dele (os bipes tocam junto). */
+/** Radar à frente: distância e limite; vermelho quando acima do limite dele (os bipes tocam junto). Tocar abre o popup dele. */
 @Composable
-private fun RadarPill(r: RadarAlert, modifier: Modifier) {
+private fun RadarPill(r: RadarAlert, modifier: Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
     val ink = if (r.alarm) Color.White else p.text
     Row(
@@ -931,6 +955,7 @@ private fun RadarPill(r: RadarAlert, modifier: Modifier) {
             .height(96.dp)
             .clip(RoundedCornerShape(26.dp))
             .background(if (r.alarm) p.danger else p.surface2)
+            .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),

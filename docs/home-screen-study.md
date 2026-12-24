@@ -225,7 +225,7 @@ Avaliação qualitativa da **tela inicial** de cada sistema. ● presente e bem 
 |---|---|---|
 | Barra de status | Hora, data, clima, sinal, Bluetooth, Wi‑Fi, notificações, ajustes | Pílula ao vivo: música ou chamada quando uma tela cobre a home |
 | Dock | Início, Android Auto, Música, Telefone, Apps, Voz | Indica a tela aberta; telefone fica verde durante a chamada |
-| Card do mapa | Mapa passivo que segue o carro; rua atual e sentido; placa de limite da via; sua velocidade em vermelho quando acima do limite; radar à frente com distância | Toque em qualquer ponto abre o Android Auto |
+| Card do mapa | Mapa passivo que segue o carro; rua atual e sentido; placa de limite da via; sua velocidade em vermelho quando acima do limite; radar à frente com distância | Toque num radar: dizer que não existe ou ativar de novo; em qualquer outro ponto, abre o Android Auto |
 | Card de mídia | Capa, fonte, faixa, progresso, controles | Toque abre o player completo (Spotify/YouTube Music/Deezer, Rádio FM com memórias, Pendrive, Bluetooth) |
 | Cartão inteligente | Sugestões, Viagem (velocidade, bússola, distância, tempo, média), Clima, Favoritos | Deslizar ou tocar nos pontos troca a página |
 | Ajustes rápidos | Brilho, volume, Wi‑Fi, Bluetooth, tema, Painel Noturno, som do alerta de radar, Android Auto, Não perturbe, desligar tela, notificações | Abre pelo sino ou pelo ícone de ajustes |

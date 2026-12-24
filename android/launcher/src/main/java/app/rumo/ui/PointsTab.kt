@@ -242,7 +242,7 @@ private fun PointPreview(s: HomeState, a: HomeActions, index: Int, pt: UserPoint
                 lon = pt.lon,
                 bearing = pt.bearing.takeIf { it >= 0 }?.toFloat(),
             )
-            DriveMap(s.mapFiles, fonts, nearby, s.mineRadars, position, null, p === Night, preview = true, previewZoom = zoom)
+            DriveMap(s.mapFiles, fonts, nearby, s.mineRadars, position, null, p === Night, preview = true, previewZoom = zoom, disabled = s.disabledRadars)
             Txt(
                 if (pt.bearing >= 0) "Sentido do ponto (${directionOf(pt.bearing.toFloat())}) para cima" else "Norte para cima",
                 14, color = p.text2,
