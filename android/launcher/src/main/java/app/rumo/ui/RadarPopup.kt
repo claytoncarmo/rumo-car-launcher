@@ -49,7 +49,7 @@ fun RadarPopup(s: HomeState, a: HomeActions) {
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().widthIn(max = 600.dp).card(p).swallowTouches().padding(28.dp),
+            Modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp).fillMaxWidth().card(p).swallowTouches().padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(20.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -74,7 +74,7 @@ fun RadarPopup(s: HomeState, a: HomeActions) {
 private fun BigButton(text: String, primary: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
     Box(
-        modifier.height(88.dp).clip(RoundedCornerShape(24.dp)).background(if (primary) p.accent else p.surface2).clickable(onClick = onClick),
+        modifier.height(72.dp).clip(RoundedCornerShape(24.dp)).background(if (primary) p.accent else p.surface2).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Txt(text, 24, color = if (primary) p.onAccent else p.text, weight = FontWeight.SemiBold)

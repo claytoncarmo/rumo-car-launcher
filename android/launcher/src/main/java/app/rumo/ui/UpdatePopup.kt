@@ -47,7 +47,7 @@ fun UpdatePopup(s: HomeState, a: HomeActions) {
         contentAlignment = Alignment.Center,
     ) {
         Column(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().widthIn(max = 660.dp).card(p).swallowTouches().padding(28.dp),
+            Modifier.padding(horizontal = 16.dp).widthIn(max = 660.dp).fillMaxWidth().card(p).swallowTouches().padding(28.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
