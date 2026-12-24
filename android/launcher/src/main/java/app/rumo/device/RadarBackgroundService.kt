@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -14,11 +15,14 @@ import android.os.SystemClock
 import android.widget.Toast
 import app.rumo.core.BubbleTrack
 import app.rumo.core.Radar
+import app.rumo.BuildConfig
 import app.rumo.core.RadarAlert
 import app.rumo.core.RadarRoads
 import app.rumo.core.RadarWatch
 import app.rumo.core.RoadMatcher
 import app.rumo.shared.Alerts
+import app.rumo.ui.ThemeMode
+import java.time.LocalDateTime
 import java.util.concurrent.Executors
 
 /**
@@ -42,6 +46,8 @@ class RadarBackgroundService : Service() {
         val marginKmh: Int,
         val beeps: Boolean,
         val bubble: Boolean,
+        /** Tema escolhido no app: o balão segue o mesmo, claro ou escuro. */
+        val theme: ThemeMode,
         /** O scanner continua lendo o carro. */
         val car: Boolean,
         /** Velocidade do carro pelo scanner, se lida há pouco; null vale a do GPS. */
@@ -135,7 +141,12 @@ class RadarBackgroundService : Service() {
         if (!fix) return
         gpsOk = true
         val d = c.data ?: return
+        val systemNight = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
         roadsThread.execute {
+            // O farol pode acender com o Rumo fora da tela: o balão acompanha
+            val night = c.bubble && c.theme.night(
+                LocalDateTime.now().hour, systemNight, if (BuildConfig.PHONE) null else CarStatus.headlight(),
+            )
             val skip = try {
                 val road = matcher.update(lat, lon, info.bearing, info.speedKmh ?: 0, d.runsNear(lat, lon, RoadMatcher.MAX_DISTANCE_M + 10))
                 radarRoads.update(lat, lon, info.bearing, road, c.zoneM, d.radars, d::runsIn)
@@ -143,7 +154,12 @@ class RadarBackgroundService : Service() {
                 // Banco fechado (a tela inicial acabou): sem as vias, todo radar à frente avisa
                 emptySet()
             }
-            handler.post { if (cfg != null && gpsOk) onPosition(c, d, info, lat, lon, skip) }
+            handler.post {
+                if (cfg != null && gpsOk) {
+                    bubble?.night = night
+                    onPosition(c, d, info, lat, lon, skip)
+                }
+            }
         }
     }
 

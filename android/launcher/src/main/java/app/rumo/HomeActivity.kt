@@ -614,7 +614,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 this,
                 RadarBackgroundService.Config(
                     data = d, zoneM = state.radarZoneM, marginKmh = state.radarMarginKmh,
-                    beeps = beeps, bubble = bubble, car = car, carSpeed = ::carSpeedFresh, onRefused = refused, log = alertLog::add,
+                    beeps = beeps, bubble = bubble, theme = state.theme, car = car, carSpeed = ::carSpeedFresh, onRefused = refused, log = alertLog::add,
                     onMissing = { setRadarDisabled(it, true) },
                 ),
             )
@@ -1594,6 +1594,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
             onMissing = { Toast.makeText(applicationContext, "É só um exemplo: nenhum radar foi desativado", Toast.LENGTH_LONG).show() },
         )
         sampleBubble = sample
+        sample.night = state.theme.night(LocalDateTime.now().hour, systemNight, state.headlight)
         sample.show(BubbleView(limit = 60, speedKmh = 72, distanceM = 250))
         alertLog.add("exemplo do balão: pedido por ${BUBBLE_SAMPLE_MS / 1000} s")
         // Na vista principal, e não no escopo da tela: tem que sumir também com outro app na frente

@@ -45,13 +45,43 @@ class RadarBubble(
     private var limitText: TextView? = null
     private var speedText: TextView? = null
     private var distanceText: TextView? = null
+    private var unitText: TextView? = null
+    private var closeText: TextView? = null
     private var frame: GradientDrawable? = null
+    private var menuFrame: GradientDrawable? = null
+    private var closeFrame: GradientDrawable? = null
     private var shownOver: Boolean? = null
     private var params: WindowManager.LayoutParams? = null
     private var failed = false
     private var menu: View? = null
     private val handler = Handler(Looper.getMainLooper())
     private val closeMenu = Runnable { setMenu(false) }
+
+    /** Tema do balão, o mesmo do app: fundo preto no escuro, branco no claro. */
+    var night = true
+        set(value) {
+            if (value == field) return
+            field = value
+            applyTheme()
+        }
+
+    private fun applyTheme() {
+        val c = if (night) DARK else LIGHT
+        frame?.setColor(c.background)
+        menuFrame?.setColor(c.background)
+        menuFrame?.setStroke(px(2), c.frame)
+        closeFrame?.setColor(c.button)
+        closeText?.setTextColor(c.text)
+        unitText?.setTextColor(c.unit)
+        distanceText?.setTextColor(c.text)
+        applyOver(shownOver == true)
+    }
+
+    private fun applyOver(over: Boolean) {
+        val c = if (night) DARK else LIGHT
+        speedText?.setTextColor(if (over) c.over else c.text)
+        frame?.setStroke(px(2), if (over) RED else c.frame)
+    }
 
     /** O botão "Radar não existe" está à vista. */
     var menuOpen = false
@@ -77,8 +107,7 @@ class RadarBubble(
         distanceText?.setTextIfNew(now.distanceM?.let(::formatDistance) ?: "passou")
         if (over != shownOver) {
             shownOver = over
-            speedText?.setTextColor(if (over) RED_ON_DARK else Color.WHITE)
-            frame?.setStroke(px(2), if (over) RED else FRAME)
+            applyOver(over)
         }
         if (params != null) return
         val p = WindowManager.LayoutParams(
@@ -169,8 +198,6 @@ class RadarBubble(
             setPadding(px(10), px(10), px(22), px(10))
             background = GradientDrawable().apply {
                 cornerRadius = px(48).toFloat()
-                setColor(BACKGROUND)
-                setStroke(px(2), FRAME)
             }.also { frame = it }
             addView(sign, LinearLayout.LayoutParams(px(76), px(76)))
             addView(speed, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(10) })
@@ -179,6 +206,7 @@ class RadarBubble(
         limitText = sign
         speedText = speed
         distanceText = distance
+        unitText = unit
 
         fun button(label: String, color: Int, onClick: () -> Unit) = text(24, Color.WHITE).apply {
             text = label
@@ -194,11 +222,12 @@ class RadarBubble(
             setPadding(px(10), px(10), px(10), px(10))
             background = GradientDrawable().apply {
                 cornerRadius = px(32).toFloat()
-                setColor(BACKGROUND)
-                setStroke(px(2), FRAME)
-            }
+            }.also { menuFrame = it }
+            val close = button("Fechar", Color.TRANSPARENT) { setMenu(false) }
+            closeText = close
+            closeFrame = close.background as GradientDrawable
             addView(button("Radar não existe", RED) { onMissing(); setMenu(false) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(80)))
-            addView(button("Fechar", FRAME) { setMenu(false) }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(80)).apply { leftMargin = px(10) })
+            addView(close, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, px(80)).apply { leftMargin = px(10) })
             visibility = View.GONE
         }
         menu = actions
@@ -208,6 +237,8 @@ class RadarBubble(
             addView(actions, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
         }
         drag(pill, column)
+        // As cores que dependem do tema
+        applyTheme()
         return column
     }
 
@@ -251,6 +282,8 @@ class RadarBubble(
         }
     }
 
+    private class Colors(val background: Int, val frame: Int, val button: Int, val text: Int, val unit: Int, val over: Int)
+
     companion object {
         /** Quanto o botão "Radar não existe" fica à vista sem ser tocado. */
         private const val MENU_MS = 8_000L
@@ -258,9 +291,14 @@ class RadarBubble(
         private const val PREF_X = "radar_bubble_x"
         private const val PREF_Y = "radar_bubble_y"
         private val RED = Color.parseColor("#DC2626")
-        private val RED_ON_DARK = Color.parseColor("#FF5A52")
-        private val FRAME = Color.parseColor("#4B5563")
-        private val BACKGROUND = Color.parseColor("#F211151B")
+        private val DARK = Colors(
+            background = Color.parseColor("#F211151B"), frame = Color.parseColor("#4B5563"), button = Color.parseColor("#4B5563"),
+            text = Color.WHITE, unit = Color.LTGRAY, over = Color.parseColor("#FF5A52"),
+        )
+        private val LIGHT = Colors(
+            background = Color.parseColor("#F7FFFFFF"), frame = Color.parseColor("#9AA3AE"), button = Color.parseColor("#DBE1E8"),
+            text = Color.parseColor("#0C1117"), unit = Color.parseColor("#4B5563"), over = RED,
+        )
 
         /** O dono liberou "Sobrepor a outros apps" para o Rumo. */
         fun allowed(context: Context): Boolean = Settings.canDrawOverlays(context)
