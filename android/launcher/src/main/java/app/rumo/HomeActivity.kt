@@ -572,7 +572,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
     /**
      * O que continua com o Rumo fora da tela (o Android Auto na frente), num serviço em primeiro plano que para quando
-     * ele volta: os bipes de "acima do limite", o balão e a leitura do carro. Sem os dados do mapa não há radar; o que
+     * ele volta: os bipes de "acima do limite", o balão do radar e a leitura do carro. Sem os dados do mapa não há radar; o que
      * não continua (inclusive o scanner) para aqui.
      */
     private fun startBackground() {
@@ -1571,7 +1571,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         sampleBubble?.hide()
         val sample = RadarBubble(this) { alertLog.add("exemplo do $it") }
         sampleBubble = sample
-        sample.show(60, 72)
+        sample.show(60, 72, over = true)
         alertLog.add("exemplo do balão: pedido por ${BUBBLE_SAMPLE_MS / 1000} s")
         // Na vista principal, e não no escopo da tela: tem que sumir também com outro app na frente
         window.decorView.postDelayed({ sample.hide() }, BUBBLE_SAMPLE_MS)

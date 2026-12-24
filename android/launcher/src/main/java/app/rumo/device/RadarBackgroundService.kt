@@ -7,7 +7,11 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
+import app.rumo.core.BubbleTrack
 import app.rumo.core.Radar
 import app.rumo.core.RadarAlert
 import app.rumo.core.RadarWatch
@@ -17,7 +21,8 @@ import app.rumo.shared.Alerts
  * O que continua com o Rumo fora da tela (o Android Auto ou outro app na frente): um serviço em primeiro plano, com
  * notificação, que a tela inicial liga no onStop e desliga no onStart. Cada parte tem a sua chave ([Config]):
  * - os bipes de "acima do limite do radar" (o aviso de entrada fica para quando o Rumo está na tela);
- * - o balão com o limite do radar e a velocidade por cima do outro app ([RadarBubble]), com a mesma regra dos bipes;
+ * - o balão com o limite do radar e a velocidade por cima do outro app ([RadarBubble]), da distância do aviso até
+ *   passar pelo radar ([BubbleTrack]);
  * - a leitura do carro: o scanner é da tela inicial ([ObdLink]); o serviço só mantém o processo vivo para ela seguir.
  *
  * A posição vem do GPS; a velocidade, do scanner quando ele está lendo ([Config.carSpeed]), senão do GPS. No teste de
@@ -49,6 +54,9 @@ class RadarBackgroundService : Service() {
     private val watch = RadarWatch()
     private var alert: RadarAlert? = null
     private var beeping = false
+    private val track = BubbleTrack()
+    private val handler = Handler(Looper.getMainLooper())
+    private val refreshBubble = Runnable { showBubble() }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -80,6 +88,7 @@ class RadarBackgroundService : Service() {
         }
         watch.zoneM = c.zoneM
         watch.marginKmh = c.marginKmh
+        track.zoneM = c.zoneM
         if (cfg == null) {
             cfg = c
             if (c.beeps) alerts = Alerts(this) { c.log("[fora da tela] som: $it") }
@@ -101,6 +110,7 @@ class RadarBackgroundService : Service() {
         val lat = info.lat
         val lon = info.lon
         if (info.status != GpsStatus.OK || lat == null || lon == null) {
+            track.onGpsLost()
             react(null, 0)
             return
         }
@@ -110,27 +120,41 @@ class RadarBackgroundService : Service() {
         val now = watch.current
         val r = now?.radar
         if (entered && r != null) c.log("[fora da tela] radar: entrou id=${r.id} a ${now.distanceM} m, vel=$speed limite=${r.limit}")
+        if (bubble != null && track.onFix(lat, lon, info.bearing, speed, c.radars(), SystemClock.elapsedRealtime())) {
+            c.log("[fora da tela] balão: passou pelo radar, fica mais ${BubbleTrack.HOLD_MS / 1000} s (vel=${track.view(SystemClock.elapsedRealtime())?.speedKmh})")
+            // Some na hora certa, sem depender da próxima posição
+            handler.removeCallbacks(refreshBubble)
+            handler.postDelayed(refreshBubble, BubbleTrack.HOLD_MS + 50)
+        }
         react(now, speed)
     }
 
     /** Leitura nova do velocímetro: na zona de um radar, muda os bipes e o balão sem esperar a próxima posição. */
     private fun onCarReading(speedKmh: Int) {
-        val cur = alert ?: return
-        react(watch.withSpeed(cur, speedKmh), speedKmh)
+        val cur = alert
+        if (cur == null && !track.tracking) return
+        track.onSpeed(speedKmh)
+        react(cur?.let { watch.withSpeed(it, speedKmh) }, speedKmh)
     }
 
-    /** Bipes e balão pela mesma regra: o carro acima do limite do radar mais a margem. */
+    /** Os bipes, com o carro acima do limite do radar mais a margem, e o balão. */
     private fun react(now: RadarAlert?, speed: Int) {
         alert = now
-        nearRadar = now != null
+        nearRadar = now != null || track.tracking
         val over = now?.takeIf { it.sound }
         alerts?.alarm(over?.closeness(watch.zoneM))
-        if (over != null) bubble?.show(over.radar.limit, speed) else bubble?.hide()
+        showBubble()
         val on = over != null
         if (on != beeping) {
             beeping = on
-            cfg?.log("[fora da tela] radar: ${if (on) "acima do limite, avisando" else "parou de avisar"} (vel=$speed)")
+            cfg?.log("[fora da tela] radar: ${if (on) "acima do limite" else "não está mais acima do limite"} (vel=$speed)")
         }
+    }
+
+    private fun showBubble() {
+        val b = bubble ?: return
+        val v = track.view(SystemClock.elapsedRealtime())
+        if (v != null) b.show(v.limit, v.speedKmh, v.over) else b.hide()
     }
 
     private fun finish() {
@@ -144,6 +168,7 @@ class RadarBackgroundService : Service() {
     override fun onDestroy() {
         if (instance === this) instance = null
         nearRadar = false
+        handler.removeCallbacks(refreshBubble)
         alerts?.stop()
         bubble?.hide()
         gps?.stop()
