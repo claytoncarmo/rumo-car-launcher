@@ -149,7 +149,10 @@ class RadarBubble(
         }
         // Três algarismos: a pílula não muda de largura ao passar de 99
         val speed = text(60, Color.WHITE).apply { minWidth = px(108) }
-        val unit = text(18, Color.LTGRAY).apply { text = "km/h" }
+        val unit = text(18, Color.LTGRAY).apply {
+            text = "km/h"
+            gravity = Gravity.START
+        }
         // Largura para "1,0 km" e "passou": a pílula não muda de tamanho enquanto o radar se aproxima
         val distance = text(28, Color.WHITE).apply {
             minWidth = px(100)
