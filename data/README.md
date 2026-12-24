@@ -74,7 +74,7 @@ Lê um recorte do OpenStreetMap (`.osm.pbf`, só com `highway` e `highway=speed_
 
 A célula é calculada igual no gerador (`cell_of`) e no app (`core/Geo.kt`), e o app só lê as células perto do carro.
 
-**Limite da via:** vem do `maxspeed` do OSM (e de `maxspeed:forward`/`backward`). Sem ele, o gerador usa os padrões do CTB pelo tipo da via e marca como **estimado**: urbanas (trânsito rápido 80, arterial 60, coletora 40, local 30) e rodovias (pista dupla 110, pista simples 100, estrada 60; alças no máximo 60). A zona urbana é inferida pela densidade de ruas residenciais na célula. Só cerca de 11% das vias de Santa Catarina têm `maxspeed` no OSM, concentrados nas vias principais.
+**Limite da via:** vem do `maxspeed` do OSM (e de `maxspeed:forward`/`backward`). Sem ele, o gerador usa os padrões do CTB pelo tipo da via e marca como **estimado**: urbanas (trânsito rápido 80, arterial 60, coletora 40, local 30) e rodovias (pista dupla 110, pista simples 100, estrada 60; alças no máximo 60). A zona urbana é inferida pela densidade de ruas residenciais na célula. Antes do padrão, um trecho sem `maxspeed` herda o de um trecho **ligado da mesma rua** (até 1 km; sem autoestradas, vias expressas e alças), e continua marcado como estimado: nos dados de Santa Catarina, escondendo limites conhecidos, herdar acertou 89% e o padrão do CTB, 26%. Só cerca de 11% das vias de Santa Catarina têm `maxspeed` no OSM, concentrados nas vias principais.
 
 **Radares do OSM:** pontos `highway=speed_camera`, com `direction` (ou a mão da via) para o sentido e `maxspeed` (ou o limite da via) para o limite. Santa Catarina tem cerca de 600 no OSM; o MapaRadar tem mais (e outros tipos de ponto), e o app junta os dois no aparelho.
 

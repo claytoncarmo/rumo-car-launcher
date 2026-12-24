@@ -1,6 +1,7 @@
 import unittest
 
-from roads import CELL, KIND, cell_of, ctb_default, decode_points, encode_points, parse_speed, seg_cells, seg_dist_m
+from roads import (CELL, KIND, cell_of, ctb_default, decode_points, encode_points, inherit_limits, parse_speed, seg_cells,
+                   seg_dist_m)
 
 
 class RoadsTest(unittest.TestCase):
@@ -32,6 +33,28 @@ class RoadsTest(unittest.TestCase):
         self.assertEqual(rural("unclassified", paved=False, ref="SC-110"), 60)
         # alças: no máximo 60
         self.assertEqual(ctb_default(KIND["motorway"], True, False, True, None, None), 60)
+
+    @staticmethod
+    def way(nodes, limit=None, name="Rua A", kind="tertiary", link=False, length=100):
+        return (name, KIND[kind], link, nodes, length, limit, limit is None)
+
+    def test_inherits_limit_of_the_same_street(self):
+        ways = [self.way([1, 2], 40), self.way([2, 3], length=345), self.way([3, 4])]
+        self.assertEqual(inherit_limits(ways), {1: 40, 2: 40})
+
+    def test_does_not_inherit_from_another_street_or_highway(self):
+        self.assertEqual(inherit_limits([self.way([1, 2], 40), self.way([2, 3], name="Rua B")]), {})
+        self.assertEqual(inherit_limits([self.way([1, 2], 40, name=None), self.way([2, 3], name=None)]), {})
+        self.assertEqual(inherit_limits([self.way([1, 2], 60, kind="trunk"), self.way([2, 3], kind="trunk")]), {})
+        self.assertEqual(inherit_limits([self.way([1, 2], 40, link=True), self.way([2, 3])]), {})
+        # mesmo nome em outra cidade: sem ligação
+        self.assertEqual(inherit_limits([self.way([1, 2], 40), self.way([8, 9])]), {})
+
+    def test_inherits_the_nearest_and_only_up_to_the_distance(self):
+        ways = [self.way([1, 2], 60), self.way([2, 3], length=800), self.way([3, 4]), self.way([4, 5], 40)]
+        self.assertEqual(inherit_limits(ways), {1: 60, 2: 40})
+        far = [self.way([1, 2], 40), self.way([2, 3], length=900), self.way([3, 4], length=300)]
+        self.assertEqual(inherit_limits(far), {1: 40})
 
     def test_cells(self):
         a = cell_of(-27.5951, -48.5480)

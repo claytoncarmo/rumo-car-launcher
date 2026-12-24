@@ -19,6 +19,7 @@ Tabelas:
 Uso: python3 roads.py entrada.osm.pbf saida.db "Santa Catarina"
 """
 
+import heapq
 import math
 import re
 import sqlite3
@@ -42,6 +43,10 @@ UNPAVED = {
 PAVED = {"paved", "asphalt", "concrete", "concrete:plates", "paving_stones", "sett", "cobblestone", "chipseal"}
 # Célula com pelo menos tantas ruas residenciais conta como área urbana (para os padrões do CTB)
 URBAN_RESIDENTIAL = 6
+# Trecho sem limite herda o da mesma rua até esta distância (do trecho com limite até o meio do trecho sem ele)
+INHERIT_M = 1000
+# Em autoestradas e vias expressas o limite muda de propósito ao longo da via: não se herda
+NO_INHERIT = ("motorway", "trunk")
 
 
 def encode_points(points):
@@ -124,6 +129,42 @@ def ctb_default(kind, link, urban, oneway, paved, ref):
         else:
             v = 30
     return min(v, 60) if link else v
+
+
+def inherit_limits(ways, max_m=INHERIT_M):
+    """Trecho sem maxspeed usa o de um trecho ligado da mesma rua, que acerta bem mais que o padrão do CTB.
+
+    ways: (nome, tipo, é alça, ids dos nós, comprimento em m, limite conhecido nos dois sentidos ou None, sem limite
+    nos dois sentidos). Devolve {índice: limite herdado}; vale o do trecho com limite mais perto e, no empate, o menor.
+    """
+    def usable(i):
+        name, kind, link = ways[i][:3]
+        return bool(name) and not link and KINDS[kind] not in NO_INHERIT
+
+    at = {}
+    for i, w in enumerate(ways):
+        if usable(i):
+            for n in w[3]:
+                at.setdefault((w[0], n), []).append(i)
+
+    # Dijkstra a partir de todos os trechos com limite: a distância só conta os trechos sem limite no caminho
+    queue = [(0.0, w[5], i) for i, w in enumerate(ways) if usable(i) and w[5] is not None]
+    heapq.heapify(queue)
+    seen = set()
+    out = {}
+    while queue:
+        gap, limit, i = heapq.heappop(queue)
+        if i in seen:
+            continue
+        seen.add(i)
+        if ways[i][6]:
+            out[i] = limit
+            gap += ways[i][4]
+        for n in ways[i][3]:
+            for j in at[(ways[i][0], n)]:
+                if j not in seen and ways[j][6] and gap + ways[j][4] / 2 <= max_m:
+                    heapq.heappush(queue, (gap, limit, j))
+    return out
 
 
 class Collector:
@@ -241,6 +282,8 @@ def build(src, dst, region):
     limits = []     # por via: (fwd, bwd)
     segs = []       # (cell, way, n, pts): gravados em ordem da chave, que é bem mais rápido
     n_est = 0
+    meta = []       # o que inherit_limits precisa de cada via
+    estimated = []  # por via: a coluna est
     for wi, (wid, name, ref, kind, link, oneway, tags, lats, lons, ids) in enumerate(c.ways):
         m = len(lats) // 2
         urban = residential.get(cell_of(lats[m], lons[m]), 0) >= URBAN_RESIDENTIAL
@@ -262,8 +305,9 @@ def build(src, dst, region):
         est = (1 if fe else 0) | (2 if be else 0)
         n_est += 1 if fe else 0
         limits.append((fwd, bwd))
-        db.execute("INSERT INTO ways VALUES (?,?,?,?,?,?,?,?)",
-                   (wi, name, ref, kind, 1 if oneway else 0, fwd, bwd, est))
+        estimated.append(est)
+        length = sum(dist_m(lats[i], lons[i], lats[i + 1], lons[i + 1]) for i in range(len(lats) - 1))
+        meta.append((name, kind, link, ids, length, fwd if est == 0 and fwd == bwd else None, est == 3))
 
         # Trechos por célula, em sequências contínuas de pontos
         runs = {}  # cell -> lista de [i0, i1]
@@ -286,6 +330,13 @@ def build(src, dst, region):
             if nid in c.cameras and nid not in on_way:
                 j0, j1 = (i, i + 1) if i + 1 < len(ids) else (i - 1, i)
                 on_way[nid] = (wi, bearing(lats[j0], lons[j0], lats[j1], lons[j1]))
+
+    # O herdado continua marcado como estimado (não há placa mapeada no trecho)
+    for wi, limit in inherit_limits(meta).items():
+        limits[wi] = (limit, limit)
+    for wi, (wid, name, ref, kind, link, oneway, tags, lats, lons, ids) in enumerate(c.ways):
+        db.execute("INSERT INTO ways VALUES (?,?,?,?,?,?,?,?)",
+                   (wi, name, ref, kind, 1 if oneway else 0, *limits[wi], estimated[wi]))
 
     # Radares do OSM: limite da placa ou da via; sentido pela tag direction, pela mão única ou "os dois"
     osm_radars = []
