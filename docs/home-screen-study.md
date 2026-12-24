@@ -249,7 +249,7 @@ Avaliação qualitativa da **tela inicial** de cada sistema. ● presente e bem 
 | Acima do limite (+ tolerância escolhida: 0, 5 ou 7 km/h) | Sua velocidade em vermelho ao lado da placa, pulsando | Nenhum |
 | Radar ou lombada eletrônica a menos de 300/500/800 m | Alerta amarelo com distância, tipo e limite do radar; ícone no mapa | Um aviso curto (dois tons); opção de voz: "Radar fixo a 500 metros. Limite 60." |
 | Acima do limite do radar dentro da zona de aviso | Alerta fica vermelho: "Reduza · radar 60 km/h" | Bipes que aceleram e ficam mais agudos conforme o radar se aproxima, como um sensor de estacionamento: de ~1 por segundo (1,3 kHz) na borda da zona até ~8 por segundo (2 kHz) em cima do radar. Param ao ficar no limite ou passar o radar |
-| Android Auto aberto | Nada: o Rumo não desenha por cima do Android Auto | Nenhum: os alertas só funcionam com o Rumo na tela; com o Android Auto aberto, quem avisa é o Waze/Maps |
+| Android Auto aberto | Só o balão opcional com o limite do radar e a velocidade, enquanto o carro está acima do limite | Os bipes de "acima do limite do radar" (podem ser desligados se o Waze/Maps já avisa) |
 
 Detalhes:
 - O vermelho usa 1 km/h de histerese para não piscar exatamente no limite.
@@ -268,7 +268,7 @@ Detalhes:
 | Mapa passivo na home | MapLibre com mapas OSM, posição e rumo pelo GPS do aparelho; sem rota | Baixo |
 | Rua atual e limite da via | Associar a posição GPS à via mais próxima (*map matching*) numa extração offline do OpenStreetMap; usar a etiqueta `maxspeed`. Sem `maxspeed`, estimar pelos padrões do CTB (urbanas: trânsito rápido 80, arterial 60, coletora 40, local 30; rodovias: pista dupla 110, pista simples 100) e mostrar como estimado | **Médio**: a cobertura de `maxspeed` no Brasil é desigual |
 | Base de radares | Pontos `highway=speed_camera` do OpenStreetMap, bases comunitárias brasileiras (verificar licença) e importação de arquivo pelo usuário; atualização periódica | **Alto**: a qualidade da base define a utilidade do recurso |
-| Alertas sonoros | Só com o Rumo em primeiro plano, sem serviço em segundo plano; tons sintetizados (`AudioTrack`) no canal de orientação de navegação (`USAGE_ASSISTANCE_NAVIGATION_GUIDANCE`); voz com `TextToSpeech`. No aparelho de referência qualquer som silencia a música enquanto toca | Baixo |
+| Alertas sonoros | Fora da tela, só os bipes de radar, por um serviço em primeiro plano; tons sintetizados (`AudioTrack`) no canal de orientação de navegação (`USAGE_ASSISTANCE_NAVIGATION_GUIDANCE`); voz com `TextToSpeech`. No aparelho de referência qualquer som silencia a música enquanto toca | Baixo |
 | Velocidade, rumo, viagem | `Location.getSpeed()` e `getBearing()` | Baixo |
 | Clima | API Open‑Meteo (gratuita, sem chave) | Baixo |
 | Tema automático | Farol aceso, lido do serviço `carstatus` do fabricante (o mesmo sinal que escurece o Android Auto); sem ele, pelo horário (escuro das 18h às 6h) ou pelo modo noturno do sistema | Depende do fabricante |

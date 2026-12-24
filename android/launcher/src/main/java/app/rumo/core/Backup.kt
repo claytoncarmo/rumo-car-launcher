@@ -25,10 +25,10 @@ object Backup {
      * Preferências que entram no backup. Configuração nova do dono: acrescentar aqui, senão ela não volta numa restauração.
      */
     val PREF_KEYS: Set<String> = setOf(
-        "radar_zone_m", "radar_margin_kmh", "radar_background",
+        "radar_zone_m", "radar_margin_kmh", "radar_background", "radar_bubble", "radar_bubble_x", "radar_bubble_y",
         "theme", "card_page",
         "favorites", "radio_names", "radio_muted", "radio_goto_unit", "radio_band", "web_favorites", "web_last",
-        "obd_address", "obd_name", "obd_fuel_factor",
+        "obd_address", "obd_name", "obd_fuel_factor", "obd_background",
         "oil_type", "oil_interval_km", "oil_interval_months", "oil_last_date", "oil_last_km", "oil_viscosity", "odometer_km",
         "tank_liters", "tank_raw_full", "average_km",
     )

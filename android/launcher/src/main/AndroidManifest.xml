@@ -23,6 +23,8 @@
     <!-- Bipes de radar com o Android Auto na frente (e o teste do som): serviço em primeiro plano com o GPS fora da tela -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <!-- Balão do radar por cima dos outros apps: o dono libera em "Sobrepor a outros apps" -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Toque longo na gaveta de apps: desinstalar -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
@@ -72,7 +74,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Bipes de radar com o Rumo fora da tela (o Android Auto na frente): GPS, radares e bipes -->
+        <!-- Com o Rumo fora da tela (o Android Auto na frente): bipes de radar, balão e a leitura do carro -->
         <service
             android:name=".device.RadarBackgroundService"
             android:exported="false"

@@ -441,6 +441,12 @@ private fun CarSettingsSection(s: HomeState, a: HomeActions) {
             onDecrease = { a.setTankLiters(s.tankLiters - 1) },
             onIncrease = { a.setTankLiters(s.tankLiters + 1) },
         )
+        SwitchRow(
+            if (BuildConfig.PHONE) "Ler o carro com outro app na frente" else "Ler o carro com o Android Auto",
+            "O scanner continua lendo, mais devagar, para o diário, a média e a autonomia não perderem o trecho. Desligue se " +
+                "o Bluetooth do telefone falhar.",
+            s.obdBackground,
+        ) { a.setObdBackground(!s.obdBackground) }
     }
 }
 
@@ -478,19 +484,38 @@ private fun RadarSection(s: HomeState, a: HomeActions) {
             }
         }
         Txt("Padrão: ${RadarSettings.ZONE_DEFAULT} m e ${RadarSettings.MARGIN_DEFAULT} km/h de margem.", 14, color = p.text3)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Column(Modifier.weight(1f)) {
-                Txt(if (BuildConfig.PHONE) "Bipes com outro app na frente" else "Bipes com o Android Auto", 18, weight = FontWeight.SemiBold)
-                Txt(
-                    "Com o Rumo fora da tela, os bipes de acima do limite do radar continuam, pela velocidade do GPS (o aviso de " +
-                        "entrada só toca com o Rumo na tela). Desligue se o navegador do telefone já avisa os radares.",
-                    14, color = p.text2, maxLines = 4,
-                )
-            }
-            PillButton(if (s.radarBackground) "Ligado" else "Desligado", enabled = true, primary = s.radarBackground) {
-                a.setRadarBackground(!s.radarBackground)
+        SwitchRow(
+            if (BuildConfig.PHONE) "Bipes com outro app na frente" else "Bipes com o Android Auto",
+            "Com o Rumo fora da tela, os bipes de acima do limite do radar continuam (o aviso de entrada só toca com o Rumo na " +
+                "tela). Desligue se o navegador do telefone já avisa os radares.",
+            s.radarBackground,
+        ) { a.setRadarBackground(!s.radarBackground) }
+        SwitchRow(
+            if (BuildConfig.PHONE) "Balão por cima de outros apps" else "Balão por cima do Android Auto",
+            "Mostra o limite do radar e a sua velocidade quando você passa dele, com a mesma regra dos bipes. Arraste o balão " +
+                "para mudar o lugar.",
+            s.radarBubble,
+        ) { a.setRadarBubble(!s.radarBubble) }
+        if (s.radarBubble) {
+            if (!s.overlayAllowed) Txt("Falta liberar \"Sobrepor a outros apps\" para o Rumo.", 14, color = p.accentInk, maxLines = 2)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (s.overlayAllowed) PillButton("Mostrar exemplo (30 s)", enabled = true, primary = false) { a.showBubbleSample() }
+                else PillButton("Liberar", enabled = true, primary = true) { a.askOverlay() }
             }
         }
+    }
+}
+
+/** Título, explicação e o botão Ligado/Desligado. */
+@Composable
+private fun SwitchRow(title: String, detail: String, on: Boolean, onToggle: () -> Unit) {
+    val p = LocalPalette.current
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Txt(title, 18, weight = FontWeight.SemiBold, maxLines = 2)
+            Txt(detail, 14, color = p.text2, maxLines = 4)
+        }
+        PillButton(if (on) "Ligado" else "Desligado", enabled = true, primary = on, onClick = onToggle)
     }
 }
 

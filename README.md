@@ -10,7 +10,7 @@ Foi desenvolvido e testado num aparelho HCN com Android 9 ([detalhes](docs/home-
 
 - **Tela inicial** em Compose, de dia e de noite: dock (Início, Android Auto, Rádio, Música, Telefone, Apps, voz), relógio, tema automático pelo farol, escuro ou claro.
 - **Mapa passivo offline** no card principal (MapLibre, dados do OpenStreetMap), com a rua atual, a placa de limite da via. Tocar abre o Android Auto. Acima do limite, a velocidade fica em vermelho no cartão Viagem.
-- **Radares:** aviso curto ao entrar na zona e, acima do limite do radar, bipes que aceleram e sobem de tom ao se aproximar. Só com o Rumo na tela; com o Android Auto aberto, o Rumo não interfere.
+- **Radares:** aviso curto ao entrar na zona e, acima do limite do radar, bipes que aceleram e sobem de tom ao se aproximar. Com o Android Auto na frente, continuam os bipes e, se você ligar, um balão com o limite do radar e a sua velocidade.
 - **Mídia:** o card sabe se o som é do Android Auto ou do rádio, mesmo trocado fora do Rumo, e controla pelos botões anterior, play e próxima.
 - **Rádio próprio:** frequência, memória e texto da emissora; busca e ajuste fino; **favoritas** com nome e **procura de estações**. Abrir a tela já põe o rádio para tocar.
 - **Viagem:** velocidade, rumo, distância, tempo em movimento e média.

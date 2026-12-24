@@ -209,8 +209,13 @@ class HomeState {
     /** Avisos de radar: distância (m) em que começam e margem (km/h) acima do limite do radar antes de alertar. */
     var radarZoneM by mutableIntStateOf(RadarSettings.ZONE_DEFAULT)
     var radarMarginKmh by mutableIntStateOf(RadarSettings.MARGIN_DEFAULT)
-    /** Bipes de radar também com o Rumo fora da tela (Android Auto na frente), só com o GPS. */
+    /** Bipes de radar também com o Rumo fora da tela (Android Auto na frente). */
     var radarBackground by mutableStateOf(true)
+    /** Balão com o limite do radar e a velocidade por cima dos outros apps, e se o Android já liberou. */
+    var radarBubble by mutableStateOf(false)
+    var overlayAllowed by mutableStateOf(false)
+    /** O scanner continua lendo o carro com o Rumo fora da tela (mais devagar). */
+    var obdBackground by mutableStateOf(true)
     /** Menu da engrenagem aberto (configurações da home ou do Android). */
     var settingsMenu by mutableStateOf(false)
     /**
@@ -342,6 +347,11 @@ interface HomeActions {
     /** Margem (km/h) acima do limite do radar antes do alerta sonoro; guardada nas preferências. */
     fun setRadarMargin(kmh: Int)
     fun setRadarBackground(on: Boolean)
+    /** Balão do radar por cima dos outros apps; ligar sem a permissão abre a tela dela. */
+    fun setRadarBubble(on: Boolean)
+    fun askOverlay()
+    fun showBubbleSample()
+    fun setObdBackground(on: Boolean)
     /** Guarda um ponto no lugar de [spot] (radar, lombada…); [bothWays] ignora o sentido do carro. */
     fun addPoint(spot: MarkSpot, kind: Int, limit: Int, bothWays: Boolean)
     /** Apaga o ponto [index] da lista dos pontos do usuário. */

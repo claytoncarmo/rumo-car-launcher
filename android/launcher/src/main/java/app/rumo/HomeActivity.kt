@@ -55,6 +55,7 @@ import app.rumo.device.BluetoothProbe
 import app.rumo.device.BackgroundSoundTestService
 import app.rumo.device.CrashReport
 import app.rumo.device.RadarBackgroundService
+import app.rumo.device.RadarBubble
 import app.rumo.device.ObdDevice
 import app.rumo.core.Maintenance
 import app.rumo.core.Odometer
@@ -264,12 +265,21 @@ class HomeActivity : ComponentActivity(), HomeActions {
     @Volatile private var previousRadioLog: List<String> = emptyList()
     // Scanner OBD2 (Bluetooth): a ligação com o carro. A leitura completa só roda com a folha do carro aberta.
     private val obd by lazy {
-        ObdLink(this, detail = { state.sheet == Sheet.CAR }, fast = { state.cardPage == 1 && state.sheet == Sheet.NONE },
-            tankEveryRound = { SystemClock.elapsedRealtime() < fuelLogUntil }, onEvent = { obdLog.add(it) }, onSnapshot = { snap ->
+        ObdLink(this, detail = { onScreen && state.sheet == Sheet.CAR },
+            fast = { onScreen && state.cardPage == 1 && state.sheet == Sheet.NONE },
+            // Fora da tela, devagar; na zona de um radar, no ritmo normal (os bipes e o balão usam esta velocidade)
+            slow = { !onScreen && !RadarBackgroundService.nearRadar },
+            tankEveryRound = { onScreen && SystemClock.elapsedRealtime() < fuelLogUntil }, onEvent = { obdLog.add(it) }, onSnapshot = { snap ->
             state.obd = snap
             onObdSnapshot(snap)
         })
     }
+    /** O Rumo está na tela (entre onStart e onStop); lido também pela thread do scanner. */
+    @Volatile private var onScreen = false
+    /** Fora da tela: última vez que o carro respondeu (ou a saída da tela), para o celular desistir do scanner. */
+    private var carHeardAt = 0L
+    /** Exemplo do balão pedido nas configurações. */
+    private var sampleBubble: RadarBubble? = null
     // Km do painel pelo contador do carro (PID 31); o km só vale depois de o dono informar o do painel
     private lateinit var odometer: Odometer
     // Diário de viagens (arquivo interno, uma viagem por linha)
@@ -353,6 +363,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
         state.radarZoneM = RadarSettings.zone(prefs.getInt(PREF_RADAR_ZONE, RadarSettings.ZONE_DEFAULT))
         state.radarMarginKmh = RadarSettings.margin(prefs.getInt(PREF_RADAR_MARGIN, RadarSettings.MARGIN_DEFAULT))
         state.radarBackground = prefs.getBoolean(PREF_RADAR_BACKGROUND, true)
+        state.radarBubble = prefs.getBoolean(PREF_RADAR_BUBBLE, false)
+        state.obdBackground = prefs.getBoolean(PREF_OBD_BACKGROUND, true)
         radars.zoneM = state.radarZoneM
         radars.marginKmh = state.radarMarginKmh
         state.radioMuted = prefs.getBoolean(PREF_RADIO_MUTED, false)
@@ -480,9 +492,12 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
     override fun onStart() {
         super.onStart()
+        onScreen = true
         prefs.edit().putBoolean(PREF_SESSION_OPEN, true).commit()
         // Ligado no app do rádio online enquanto na tela: os avisos saem por ele
         webPlayer.attach()
+        // O scanner pode ter ficado ligado fora da tela. Se estava entre uma tentativa e outra, tenta já
+        if (obd.running && state.obd.status == app.rumo.device.ObdStatus.ERROR) obd.stop()
         startObd()
         maintNotice()
         alertLog.add("tela: Rumo na tela (${state.appVersion}) ${alerts.audioState()}")
@@ -524,8 +539,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }
     }
 
-    // Fora da tela, só os bipes de radar continuam (serviço com o GPS, se ligados nas configurações)
+    // Fora da tela continuam só os bipes de radar, o balão e a leitura do carro (cada um com a sua chave), num serviço
     override fun onStop() {
+        onScreen = false
         prefs.edit().putBoolean(PREF_SESSION_OPEN, false).apply()
         scanCancelled = true
         // A ligação com o serviço do rádio fica aberta: se o rádio foi ligado pela tela do Rumo, o serviço só
@@ -541,8 +557,6 @@ class HomeActivity : ComponentActivity(), HomeActions {
         unwatchNetwork()
         alarm(null)
         webPlayerOrNull?.detach()
-        // Fora da tela, o Rumo larga o scanner (nada em segundo plano); a viagem do consumo fica na memória
-        obd.stop()
         saveDiary()
         saveTankSamples()
         obdLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
@@ -550,24 +564,44 @@ class HomeActivity : ComponentActivity(), HomeActions {
         cancelObdSearch?.invoke()
         state.radar = null
         loggedGps = null
-        startRadarBackground()
+        startBackground()
         alertLog.add("tela: Rumo saiu da tela")
         alertLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
         super.onStop()
     }
 
     /**
-     * Bipes de radar com o Rumo fora da tela (o Android Auto na frente): um serviço em primeiro plano com o GPS, os
-     * radares e os bipes de "acima do limite"; para quando o Rumo volta à tela. Sem os dados do mapa, não há radar.
+     * O que continua com o Rumo fora da tela (o Android Auto na frente), num serviço em primeiro plano que para quando
+     * ele volta: os bipes de "acima do limite", o balão e a leitura do carro. Sem os dados do mapa não há radar; o que
+     * não continua (inclusive o scanner) para aqui.
      */
-    private fun startRadarBackground() {
-        if (!state.radarBackground || isChangingConfigurations) return
-        val d = data ?: return
-        if (d.radars.isEmpty()) return
+    private fun startBackground() {
+        val d = data?.takeIf { it.radars.isNotEmpty() }
+        val beeps = state.radarBackground && d != null
+        val bubble = state.radarBubble && d != null && RadarBubble.allowed(this)
+        val car = state.obdBackground && obd.running
+        if (isChangingConfigurations || !(beeps || bubble || car)) {
+            obd.stop()
+            return
+        }
+        // A viagem do consumo fica na memória; a ligação volta quando o Rumo voltar à tela
+        if (!car) obd.stop()
+        carHeardAt = SystemClock.elapsedRealtime()
+        val refused = {
+            obd.stop()
+            saveDiary()
+        }
         try {
-            RadarBackgroundService.start(this, RadarBackgroundService.Config({ d.radars }, state.radarZoneM, state.radarMarginKmh, alertLog::add))
+            RadarBackgroundService.start(
+                this,
+                RadarBackgroundService.Config(
+                    radars = { d?.radars.orEmpty() }, zoneM = state.radarZoneM, marginKmh = state.radarMarginKmh,
+                    beeps = beeps, bubble = bubble, car = car, carSpeed = ::carSpeedFresh, onRefused = refused, log = alertLog::add,
+                ),
+            )
         } catch (e: Exception) {
-            alertLog.add("[fora da tela] os bipes não ligaram: $e")
+            alertLog.add("[fora da tela] o serviço não ligou: $e")
+            refused()
         }
     }
 
@@ -602,12 +636,22 @@ class HomeActivity : ComponentActivity(), HomeActions {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        // Pode ter voltado da tela da permissão
+        state.overlayAllowed = RadarBubble.allowed(this)
         detectSource()
         refreshWebRadioApp(fetch = false)
     }
 
     override fun onDestroy() {
         stopKeyTest()
+        sampleBubble?.hide()
+        // A leitura do carro (que pode ter ficado ligada fora da tela) é desta tela e acaba com ela
+        if (obd.running) {
+            obd.stop()
+            saveDiary()
+            saveTankSamples()
+            RadarBackgroundService.carStopped()
+        }
         unregisterReceiver(packagesChanged)
         alerts.stop()
         radioControl.disconnect()
@@ -1492,6 +1536,52 @@ class HomeActivity : ComponentActivity(), HomeActions {
         prefs.edit().putBoolean(PREF_RADAR_BACKGROUND, on).apply()
     }
 
+    override fun setRadarBubble(on: Boolean) {
+        state.radarBubble = on
+        prefs.edit().putBoolean(PREF_RADAR_BUBBLE, on).apply()
+        if (on && !state.overlayAllowed) askOverlay()
+    }
+
+    /** Abre a tela do Android que libera "Sobrepor a outros apps" para o Rumo (cada versão aceita um jeito). */
+    override fun askOverlay() {
+        val app = android.net.Uri.fromParts("package", packageName, null)
+        val opened = listOf(
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, app),
+            Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION),
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app),
+        ).firstOrNull { intent ->
+            try {
+                startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                true
+            } catch (e: Exception) {
+                alertLog.add("balão: a tela ${intent.action} não abriu ($e)")
+                false
+            }
+        }
+        state.toast = if (opened != null) "Libere o Rumo em \"Sobrepor a outros apps\" e volte" else "Este aparelho não tem a tela dessa permissão"
+    }
+
+    /** Balão de exemplo por [BUBBLE_SAMPLE_MS], para ver o lugar e se ele aparece por cima do Android Auto. */
+    override fun showBubbleSample() {
+        state.overlayAllowed = RadarBubble.allowed(this)
+        if (!state.overlayAllowed) {
+            askOverlay()
+            return
+        }
+        sampleBubble?.hide()
+        val sample = RadarBubble(this) { alertLog.add("exemplo do $it") }
+        sampleBubble = sample
+        sample.show(60, 72)
+        alertLog.add("exemplo do balão: pedido por ${BUBBLE_SAMPLE_MS / 1000} s")
+        // Na vista principal, e não no escopo da tela: tem que sumir também com outro app na frente
+        window.decorView.postDelayed({ sample.hide() }, BUBBLE_SAMPLE_MS)
+    }
+
+    override fun setObdBackground(on: Boolean) {
+        state.obdBackground = on
+        prefs.edit().putBoolean(PREF_OBD_BACKGROUND, on).apply()
+    }
+
     override fun setRadarMargin(kmh: Int) {
         val margin = RadarSettings.margin(kmh)
         state.radarMarginKmh = margin
@@ -1830,7 +1920,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
             app.rumo.device.ObdStatus.CAR_OFF -> "scanner responde, carro mudo (ignição desligada), $volts"
             app.rumo.device.ObdStatus.CONNECTING -> "conectando (${snap.message ?: "--"}), último $volts"
             app.rumo.device.ObdStatus.ERROR -> "scanner sem conexão (${snap.message ?: "--"}), último $volts"
-            app.rumo.device.ObdStatus.OFF -> "parado (Rumo fora da tela ou sem scanner)"
+            app.rumo.device.ObdStatus.OFF -> "parado (sem scanner ou leitura fora da tela desligada)"
         }
         obdLog.add("${if (changed) "estado" else "batida"}: $what")
     }
@@ -1869,6 +1959,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         val v = snap.number(0x0D) ?: return
         carSpeed = v.toInt()
         carSpeedAt = now
+        if (!onScreen) RadarBackgroundService.onCarSpeed(v.toInt())
         if (state.gps.speedKmh != carSpeed) {
             state.gps = state.gps.copy(speedKmh = carSpeed)
             state.over = overSpeed.update(carSpeed, state.road?.limit)
@@ -2007,6 +2098,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
     private fun onObdSnapshot(snap: app.rumo.device.ObdSnapshot) {
         logObd(snap)
+        giveUpCarOffScreen(snap)
         if (snap.status == app.rumo.device.ObdStatus.LIVE) {
             onCarSpeed(snap)
             // Depois do tanque suavizado desta leitura, para o registro mostrar os dois juntos
@@ -2034,6 +2126,24 @@ class HomeActivity : ComponentActivity(), HomeActions {
             state.odometerKm = odometer.km
         }
         e.apply()
+    }
+
+    /**
+     * Celular fora da tela com o carro calado há [CAR_GIVE_UP_MS] (viagem terminada): larga o scanner até o Rumo voltar à
+     * tela, para não gastar bateria tentando ligar nele. O multimídia desliga com o carro e não precisa disso.
+     */
+    private fun giveUpCarOffScreen(snap: app.rumo.device.ObdSnapshot) {
+        if (onScreen || !BuildConfig.PHONE || !obd.running) return
+        val now = SystemClock.elapsedRealtime()
+        if (snap.status == app.rumo.device.ObdStatus.LIVE) {
+            carHeardAt = now
+            return
+        }
+        if (now - carHeardAt < CAR_GIVE_UP_MS) return
+        obdLog.add("fora da tela: carro sem responder há ${CAR_GIVE_UP_MS / 60_000} min, scanner largado até o Rumo voltar à tela")
+        obd.stop()
+        saveDiary()
+        RadarBackgroundService.carStopped()
     }
 
     /** Grava o diário fora da thread principal (a última viagem vai junto, mesmo em andamento). */
@@ -2770,6 +2880,11 @@ class HomeActivity : ComponentActivity(), HomeActions {
         const val SNAP_MOVE_M = 12.0
         const val PREF_RADAR_ZONE = "radar_zone_m"
         const val PREF_RADAR_MARGIN = "radar_margin_kmh"
+        /** Balão do radar por cima dos outros apps, e a leitura do carro com o Rumo fora da tela. */
+        const val PREF_RADAR_BUBBLE = "radar_bubble"
+        const val PREF_OBD_BACKGROUND = "obd_background"
+        const val BUBBLE_SAMPLE_MS = 30_000L
+        const val CAR_GIVE_UP_MS = 10 * 60_000L
         /** Bipes de radar com o Rumo fora da tela. */
         const val PREF_RADAR_BACKGROUND = "radar_background"
         const val PREF_THEME = "theme"

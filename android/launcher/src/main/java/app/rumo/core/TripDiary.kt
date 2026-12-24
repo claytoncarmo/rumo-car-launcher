@@ -7,8 +7,8 @@ import java.time.ZoneId
 import java.time.temporal.TemporalAdjusters
 
 /**
- * Uma viagem do diário: do motor ligado até a última leitura do scanner. O Rumo só lê o carro com ele na tela, então
- * parte da viagem pode passar sem leitura (Android Auto aberto). A distância vem do contador do carro (PID 31), que conta
+ * Uma viagem do diário: do motor ligado até a última leitura do scanner. Parte da viagem pode passar sem leitura (o
+ * scanner caiu, ou o Rumo fora da tela com a leitura desligada nas configurações). A distância vem do contador do carro (PID 31), que conta
  * sempre; o consumo, a velocidade e o tempo parado só existem no trecho lido ([seenKm]).
  */
 data class Trip(
@@ -134,7 +134,7 @@ class TripDiary(trips: List<Trip> = emptyList()) {
         const val NEW_TRIP_GAP_MS = 10 * 60_000L
         /** A viagem nova acabou de começar: os km sem leitura são do fim da anterior. */
         const val JUST_STARTED_SEC = 180
-        /** Entre duas leituras: mais que isto é pausa (o Rumo saiu da tela), não conta consumo nem distância. */
+        /** Entre duas leituras: mais que isto é pausa (o scanner caiu ou foi largado), não conta consumo nem distância. */
         const val MAX_STEP_MS = 5_000L
         /** Salto do contador maior que isto entre viagens é leitura estranha. */
         const val MAX_GAP_KM = 3_000

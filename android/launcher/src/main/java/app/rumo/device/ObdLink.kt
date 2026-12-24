@@ -24,7 +24,7 @@ private val EVERY_CYCLE = listOf(0x0C, 0x0D, 0x10, 0x5E, 0x49)
 data class ObdDevice(val name: String?, val address: String)
 
 enum class ObdStatus {
-    /** Sem scanner escolhido, ou parado (Rumo fora da tela). */
+    /** Sem scanner escolhido, ou parado. */
     OFF,
     /** Procurando e conectando no scanner. */
     CONNECTING,
@@ -64,13 +64,16 @@ class ObdSnapshot(
  * Ligação com o scanner OBD2 (ELM327) pelo Bluetooth: com o Rumo na tela, liga no scanner escolhido (sem procurar, só
  * conectando no endereço guardado), pergunta ao carro só coisas de leitura e entrega um [ObdSnapshot] a cada rodada.
  * Cai e liga de novo sozinha. Uma thread só; [onSnapshot] chega na thread principal. [detail] verdadeiro (a folha do
- * carro aberta): pergunta tudo o que o carro tem; falso: só o que o cartão mostra.
+ * carro aberta): pergunta tudo o que o carro tem; falso: só o que o cartão mostra. Com o Rumo fora da tela a ligação
+ * pode continuar, mais devagar ([slow]), para o diário, a média de consumo e o nível do tanque não perderem o trecho.
  */
 class ObdLink(
     context: Context,
     private val detail: () -> Boolean,
     /** Aba Motor na tela: rodadas seguidas (até ~5 por segundo), para os mostradores andarem junto com o carro. */
     private val fast: () -> Boolean = { false },
+    /** Rumo fora da tela: uma rodada a cada [SLOW_ROUND_MS], para pesar pouco no Bluetooth. */
+    private val slow: () -> Boolean = { false },
     /** Registro do tanque ligado: o nível (PID 2F) em toda rodada, com rodadas seguidas. */
     private val tankEveryRound: () -> Boolean = { false },
     private val onSnapshot: (ObdSnapshot) -> Unit,
@@ -425,6 +428,7 @@ class ObdLink(
             val pause = when {
                 inDetail -> 0L
                 fast() || tankLog -> fastRoundMs - (System.currentTimeMillis() - roundAt)
+                slow() -> SLOW_ROUND_MS - (System.currentTimeMillis() - roundAt)
                 else -> 700L
             }
             if (pause > 0 && !nap(pause, me)) return
@@ -499,6 +503,11 @@ class ObdLink(
         /** Rodada mais curta no modo rápido (aba Motor). */
         const val FAST_ROUND_MS = 200L
         const val FAST_ROUND_MAX_MS = 800L
+        /**
+         * Rodada com o Rumo fora da tela. Menor que os prazos de quem usa as leituras: 3 s para a velocidade do carro
+         * valer no lugar da do GPS e 5 s para o diário somar consumo e distância entre duas leituras.
+         */
+        const val SLOW_ROUND_MS = 2_000L
         val SPP: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         const val CONNECT_MS = 12_000L
     }

@@ -141,7 +141,7 @@ private fun statusLine(s: HomeState): String {
         o.status == ObdStatus.CAR_OFF -> "$name conectado · ignição desligada"
         o.status == ObdStatus.CONNECTING -> o.message ?: "Conectando no $name…"
         o.status == ObdStatus.ERROR -> o.message ?: "Sem conexão com o $name"
-        else -> "$name · parado (Rumo fora da tela)"
+        else -> "$name · parado"
     }
 }
 
