@@ -24,6 +24,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.snapshotFlow
 import androidx.core.content.ContextCompat
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.WindowCompat
@@ -57,6 +58,7 @@ import app.rumo.device.BackgroundSoundTestService
 import app.rumo.device.CrashReport
 import app.rumo.device.RadarBackgroundService
 import app.rumo.device.RadarBubble
+import app.rumo.device.RadarBubbleController
 import app.rumo.device.ObdDevice
 import app.rumo.core.Maintenance
 import app.rumo.core.Odometer
@@ -298,6 +300,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private var carHeardAt = 0L
     /** Exemplo do balão pedido nas configurações. */
     private var sampleBubble: RadarBubble? = null
+    /** O balão por cima das folhas do Rumo (rádio, apps, carro, ajustes), que escondem o mapa e o aviso dele. */
+    private var sheetBubble: RadarBubbleController? = null
     // Km do painel pelo contador do carro (PID 31); o km só vale depois de o dono informar o do painel
     private lateinit var odometer: Odometer
     // Diário de viagens (arquivo interno, uma viagem por linha)
@@ -373,6 +377,12 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }, "rumo-mapa").start()
         Aidl.packages = applicationContext.packageManager
         gps = Gps(this, ::onGps) { state.satellites = it }
+        // Abrir ou fechar uma folha mostra ou tira o balão na hora, sem esperar a próxima posição
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                snapshotFlow { state.sheet to state.radarBubble }.collect { showSheetBubble() }
+            }
+        }
         alerts = Alerts(this, alertLog::add)
         // Os registros vão sozinhos para o pendrive (o multimídia desliga com o Rumo na tela, sem passar pela saída)
         for (log in listOf(alertLog, obdLog, drivingLog, fuelLog)) log.copyEvery(this, LOG_COPY_MS) { getExternalFilesDirs(null).drop(1).filterNotNull() }
@@ -560,6 +570,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
     // Fora da tela continuam só os bipes de radar, o balão e a leitura do carro (cada um com a sua chave), num serviço
     override fun onStop() {
         onScreen = false
+        // Fora da tela, o balão é o do serviço
+        sheetBubble?.close()
+        sheetBubble = null
         prefs.edit().putBoolean(PREF_SESSION_OPEN, false).apply()
         scanCancelled = true
         // A ligação com o serviço do rádio fica aberta: se o rádio foi ligado pela tela do Rumo, o serviço só
@@ -664,6 +677,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
     override fun onDestroy() {
         stopKeyTest()
         sampleBubble?.hide()
+        sheetBubble?.close()
         // A leitura do carro (que pode ter ficado ligada fora da tela) é desta tela e acaba com ela
         if (obd.running) {
             obd.stop()
@@ -2037,6 +2051,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
                     alarm(updated.takeIf { it.sound }?.closeness(radars.zoneM))
                 }
             }
+            sheetBubble?.let {
+                it.onSpeed(v.toInt())
+                showSheetBubble()
+            }
         }
         val dt = if (drivingAt == 0L) 0.0 else (now - drivingAt) / 1000.0
         drivingAt = now
@@ -2678,6 +2696,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
             state.radar = null
             state.over = false
             alarm(null)
+            sheetBubble?.onGpsLost()
             return
         }
         if (!fix) return
@@ -2805,14 +2824,16 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private fun drive(info: GpsInfo, lat: Double, lon: Double) {
         val speed = info.speedKmh ?: 0
         driveJob = lifecycleScope.launch {
+            var list: List<Radar> = emptyList()
+            var skip: Set<Long> = emptySet()
             val (road, found, entered) = withContext(drive) {
                 val d = data
                 if (d == null) {
                     Triple<RoadMatch?, RadarAlert?, Boolean>(null, null, false)
                 } else {
                     val road = matcher.update(lat, lon, info.bearing, speed, d.runsNear(lat, lon, RoadMatcher.MAX_DISTANCE_M + 10))
-                    val list = d.radars
-                    val skip = radarRoads.update(lat, lon, info.bearing, road, radars.zoneM, list, d::runsIn)
+                    list = d.radars
+                    skip = radarRoads.update(lat, lon, info.bearing, road, radars.zoneM, list, d::runsIn)
                     (skip - otherRoad).takeIf { it.isNotEmpty() }?.let { alertLog.add("radar: na via ao lado, sem aviso: $it") }
                     otherRoad = skip
                     val entered = radars.update(lat, lon, info.bearing, speed, list, skip)
@@ -2832,6 +2853,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 if (wasBeeping) alertLog.add("aviso: não tocou (bipes do radar anterior tocando)") else chime()
             }
             alarm(radar?.takeIf { it.sound }?.closeness(radars.zoneM))
+            feedSheetBubble(lat, lon, info.bearing, carSpeedFresh() ?: speed, list, skip)
             // Chegou uma posição enquanto esta era calculada: calcula a mais recente (se o GPS ainda estiver bom)
             val next = pendingFix
             pendingFix = null
@@ -2839,6 +2861,27 @@ class HomeActivity : ComponentActivity(), HomeActions {
             val nextLon = next?.lon
             if (next != null && nextLat != null && nextLon != null && state.gps.status == GpsStatus.OK) drive(next, nextLat, nextLon)
         }
+    }
+
+    /** O balão das folhas acompanha o radar o tempo todo, para já estar certo quando uma delas abrir. */
+    private fun feedSheetBubble(lat: Double, lon: Double, bearing: Float?, speed: Int, list: List<Radar>, skip: Set<Long>) {
+        if (!state.radarBubble || !state.overlayAllowed) {
+            sheetBubble?.close()
+            sheetBubble = null
+            return
+        }
+        val b = sheetBubble ?: RadarBubbleController(this, { alertLog.add(it) }) { setRadarDisabled(it, true) }
+            .also { it.visible = false }
+        sheetBubble = b
+        b.zoneM = radars.zoneM
+        b.onFix(lat, lon, bearing, speed, list, skip)
+        showSheetBubble()
+    }
+
+    private fun showSheetBubble() {
+        val b = sheetBubble ?: return
+        b.night = state.theme.night(LocalDateTime.now().hour, systemNight, state.headlight)
+        b.visible = state.radarBubble && state.sheet != Sheet.NONE
     }
 
     /** Anota no registro dos alertas o que o radar pediu (aviso na entrada, bipes ligando e desligando); o que o áudio fez, a [Alerts] anota. */

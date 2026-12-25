@@ -2522,7 +2522,7 @@ function settingsMain() {
       <p class="note">Padrão: ${ZONE.def} m e ${MARGIN.def} km/h de margem.</p>
       <div class="srow"><div><b>Bipes com o Android Auto</b><small>Com o Rumo fora da tela, os bipes de acima do limite do radar continuam (o aviso de entrada só toca com o Rumo na tela). Desligue se o navegador do telefone já avisa os radares.</small></div>
         <button class="btn-pill press ${settings.radarBg !== false ? 'primary' : ''}" data-act="radar-bg">${settings.radarBg !== false ? 'Ligado' : 'Desligado'}</button></div>
-      <div class="srow"><div><b>Balão por cima do Android Auto</b><small>Mostra o limite do radar, a distância até ele e a sua velocidade, da distância do aviso até você passar por ele; acima do limite, em vermelho. Arraste o balão para mudar o lugar.</small></div>
+      <div class="srow"><div><b>Balão por cima do Android Auto</b><small>Mostra o limite do radar, a distância até ele e a sua velocidade, da distância do aviso até você passar por ele; acima do limite, em vermelho. Aparece também no Rumo com o rádio, os apps ou os ajustes abertos. Arraste para mudar o lugar.</small></div>
         <button class="btn-pill press ${settings.radarBubble ? 'primary' : ''}" data-act="radar-bubble">${settings.radarBubble ? 'Ligado' : 'Desligado'}</button></div>
       <h3 style="margin-top:8px">Carro</h3>
       <div class="srow"><div><b>Distância da média de consumo</b><small>A média do cartão Viagem (e a autonomia) usa pelo menos estes últimos km lidos pelo scanner: a viagem atual, completada pelas anteriores enquanto ela é curta. Mais km, média mais estável.</small></div>${stepper('avgkm', `${settings.avgKm || 40} km`, (settings.avgKm || 40) > 5, (settings.avgKm || 40) < 200)}</div>
