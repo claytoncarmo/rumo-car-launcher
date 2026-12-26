@@ -93,7 +93,7 @@ import app.rumo.device.RadioNow
 import app.rumo.device.RadioStation
 import app.rumo.device.SourceInfo
 import app.rumo.core.MarkSpot
-import app.rumo.core.BubbleView
+import app.rumo.core.BubbleTrack
 import app.rumo.core.DisabledRadars
 import app.rumo.core.Radar
 import app.rumo.core.RadarAlert
@@ -143,6 +143,7 @@ import app.rumo.ui.HomeScreen
 import app.rumo.ui.HomeState
 import app.rumo.ui.MapStart
 import app.rumo.ui.MapStatus
+import app.rumo.ui.RadarPassed
 import app.rumo.ui.Sheet
 import app.rumo.ui.Source
 import app.rumo.ui.ThemeMode
@@ -298,8 +299,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
     @Volatile private var onScreen = false
     /** Fora da tela: última vez que o carro respondeu (ou a saída da tela), para o celular desistir do scanner. */
     private var carHeardAt = 0L
-    /** Exemplo do balão pedido nas configurações. */
-    private var sampleBubble: RadarBubble? = null
+    // A passagem pelo radar, para a tela inicial mostrar a velocidade dela pelo mesmo tempo que o balão
+    private val passTrack = BubbleTrack()
+    private var passJob: Job? = null
     /** O balão por cima das folhas do Rumo (rádio, apps, carro, ajustes), que escondem o mapa e o aviso dele. */
     private var sheetBubble: RadarBubbleController? = null
     // Km do painel pelo contador do carro (PID 31); o km só vale depois de o dono informar o do painel
@@ -676,7 +678,6 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
     override fun onDestroy() {
         stopKeyTest()
-        sampleBubble?.hide()
         sheetBubble?.close()
         // A leitura do carro (que pode ter ficado ligada fora da tela) é desta tela e acaba com ela
         if (obd.running) {
@@ -1594,27 +1595,6 @@ class HomeActivity : ComponentActivity(), HomeActions {
         state.toast = if (opened != null) "Libere o Rumo em \"Sobrepor a outros apps\" e volte" else "Este aparelho não tem a tela dessa permissão"
     }
 
-    /** Balão de exemplo por [BUBBLE_SAMPLE_MS], para ver o lugar e se ele aparece por cima do Android Auto. */
-    override fun showBubbleSample() {
-        state.overlayAllowed = RadarBubble.allowed(this)
-        if (!state.overlayAllowed) {
-            askOverlay()
-            return
-        }
-        sampleBubble?.hide()
-        val sample = RadarBubble(
-            this,
-            log = { alertLog.add("exemplo do $it") },
-            onMissing = { Toast.makeText(applicationContext, "É só um exemplo: nenhum radar foi desativado", Toast.LENGTH_LONG).show() },
-        )
-        sampleBubble = sample
-        sample.night = state.theme.night(LocalDateTime.now().hour, systemNight, state.headlight)
-        sample.show(BubbleView(limit = 60, speedKmh = 72, distanceM = 250))
-        alertLog.add("exemplo do balão: pedido por ${BUBBLE_SAMPLE_MS / 1000} s")
-        // Na vista principal, e não no escopo da tela: tem que sumir também com outro app na frente
-        window.decorView.postDelayed({ sample.hide() }, BUBBLE_SAMPLE_MS)
-    }
-
     override fun setObdBackground(on: Boolean) {
         state.obdBackground = on
         prefs.edit().putBoolean(PREF_OBD_BACKGROUND, on).apply()
@@ -1667,6 +1647,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
             // Cala já, sem esperar a próxima posição
             state.radar = null
             alarm(null)
+        }
+        if (disabled) {
+            passTrack.drop(radar)
+            if (state.radarPassed?.radar?.id == radar.id) state.radarPassed = null
         }
         alertLog.add("radar: ${if (disabled) "desativado" else "ativado de novo"} pelo dono id=${radar.id} ${radarLabel(radar.kind)} limite=${radar.limit}")
         lifecycleScope.launch {
@@ -2051,6 +2035,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
                     alarm(updated.takeIf { it.sound }?.closeness(radars.zoneM))
                 }
             }
+            passTrack.onSpeed(v.toInt())
             sheetBubble?.let {
                 it.onSpeed(v.toInt())
                 showSheetBubble()
@@ -2697,6 +2682,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
             state.over = false
             alarm(null)
             sheetBubble?.onGpsLost()
+            passTrack.onGpsLost()
             return
         }
         if (!fix) return
@@ -2853,6 +2839,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 if (wasBeeping) alertLog.add("aviso: não tocou (bipes do radar anterior tocando)") else chime()
             }
             alarm(radar?.takeIf { it.sound }?.closeness(radars.zoneM))
+            trackPass(lat, lon, info.bearing, carSpeedFresh() ?: speed, list, skip)
             feedSheetBubble(lat, lon, info.bearing, carSpeedFresh() ?: speed, list, skip)
             // Chegou uma posição enquanto esta era calculada: calcula a mais recente (se o GPS ainda estiver bom)
             val next = pendingFix
@@ -2860,6 +2847,21 @@ class HomeActivity : ComponentActivity(), HomeActions {
             val nextLat = next?.lat
             val nextLon = next?.lon
             if (next != null && nextLat != null && nextLon != null && state.gps.status == GpsStatus.OK) drive(next, nextLat, nextLon)
+        }
+    }
+
+    /** Passou por um radar: o aviso da tela inicial fica [BubbleTrack.HOLD_MS] com a velocidade da passagem. */
+    private fun trackPass(lat: Double, lon: Double, bearing: Float?, speed: Int, list: List<Radar>, skip: Set<Long>) {
+        passTrack.zoneM = radars.zoneM
+        val now = SystemClock.elapsedRealtime()
+        if (!passTrack.onFix(lat, lon, bearing, speed, list, now, skip)) return
+        val radar = passTrack.shownRadar(now) ?: return
+        val view = passTrack.view(now) ?: return
+        state.radarPassed = RadarPassed(radar, view.speedKmh)
+        passJob?.cancel()
+        passJob = lifecycleScope.launch {
+            delay(BubbleTrack.HOLD_MS)
+            state.radarPassed = null
         }
     }
 
@@ -3004,7 +3006,6 @@ class HomeActivity : ComponentActivity(), HomeActions {
         /** Balão do radar por cima dos outros apps, e a leitura do carro com o Rumo fora da tela. */
         const val PREF_RADAR_BUBBLE = "radar_bubble"
         const val PREF_OBD_BACKGROUND = "obd_background"
-        const val BUBBLE_SAMPLE_MS = 30_000L
         const val CAR_GIVE_UP_MS = 10 * 60_000L
         /** Bipes de radar com o Rumo fora da tela. */
         const val PREF_RADAR_BACKGROUND = "radar_background"

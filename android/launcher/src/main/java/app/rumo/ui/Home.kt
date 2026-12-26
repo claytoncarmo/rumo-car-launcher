@@ -118,6 +118,9 @@ import java.time.format.DateTimeFormatter
 import androidx.compose.runtime.rememberUpdatedState
 import org.maplibre.android.maps.MapLibreMap
 
+/** O radar que o carro acabou de passar e a velocidade com que passou. */
+class RadarPassed(val radar: Radar, val speedKmh: Int)
+
 enum class Sheet { NONE, APPS, AUDIO, PHONE, RADIO, SETTINGS, KEYS, MARK, CAR }
 
 /**
@@ -161,6 +164,7 @@ class HomeState {
     var mapStart by mutableStateOf<MapStart?>(null)
     var road by mutableStateOf<RoadMatch?>(null)
     var radar by mutableStateOf<RadarAlert?>(null)
+    var radarPassed by mutableStateOf<RadarPassed?>(null)
     var over by mutableStateOf(false)
     var apps by mutableStateOf<List<AppEntry>>(emptyList())
     var source by mutableStateOf(Source.NONE)
@@ -358,7 +362,6 @@ interface HomeActions {
     /** Balão do radar por cima dos outros apps; ligar sem a permissão abre a tela dela. */
     fun setRadarBubble(on: Boolean)
     fun askOverlay()
-    fun showBubbleSample()
     fun setObdBackground(on: Boolean)
     /** Guarda um ponto no lugar de [spot] (radar, lombada…); [bothWays] ignora o sentido do carro. */
     fun addPoint(spot: MarkSpot, kind: Int, limit: Int, bothWays: Boolean)
@@ -906,9 +909,20 @@ private fun MapCard(s: HomeState, a: HomeActions, night: Boolean, mapAllowed: Bo
             if (g.status != GpsStatus.OK) {
                 GpsChip(g, s.satellites, a, Modifier.align(Alignment.CenterStart))
             } else {
-                s.radar?.let {
-                    RadarPill(it, Modifier.align(Alignment.CenterStart).padding(end = SIGN_SIZE + 12.dp)) {
-                        s.radarChoice = RadarChoice(it.radar, disabled = false)
+                val pill = Modifier.align(Alignment.CenterStart).padding(end = SIGN_SIZE + 12.dp)
+                // Logo depois de um radar, a velocidade com que ele foi cruzado; senão, o radar à frente
+                val passed = s.radarPassed
+                if (passed != null) {
+                    val r = passed.radar
+                    RadarPill(
+                        "${passed.speedKmh} km/h", "passou · ${radarLabel(r.kind).lowercase(PT_BR)} ${r.limit} km/h",
+                        alarm = passed.speedKmh > r.limit, pill,
+                    ) { s.radarChoice = RadarChoice(r, disabled = false) }
+                } else {
+                    s.radar?.let {
+                        RadarPill(formatDistance(it.distanceM), radarText(it), it.alarm, pill) {
+                            s.radarChoice = RadarChoice(it.radar, disabled = false)
+                        }
                     }
                 }
                 road?.let { LimitSign(it.limit, it.estimated, Modifier.align(Alignment.CenterEnd)) }
@@ -945,33 +959,33 @@ private fun radarText(r: RadarAlert): String {
     return if (r.alarm) "Reduza · ${label.lowercase(PT_BR)}$limit" else "$label$limit"
 }
 
-/** Radar à frente: distância e limite; vermelho quando acima do limite dele (os bipes tocam junto). Tocar abre o popup dele. */
+/**
+ * O aviso do radar: à frente, a distância e o limite; logo depois dele, a velocidade da passagem. Vermelho quando acima
+ * do limite (à frente, os bipes tocam junto). Tocar abre o popup dele.
+ */
 @Composable
-private fun RadarPill(r: RadarAlert, modifier: Modifier, onClick: () -> Unit) {
+private fun RadarPill(title: String, detail: String, alarm: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val p = LocalPalette.current
-    val ink = if (r.alarm) Color.White else p.text
+    val ink = if (alarm) Color.White else p.text
     Row(
         modifier
             .height(96.dp)
             .clip(RoundedCornerShape(26.dp))
-            .background(if (r.alarm) p.danger else p.surface2)
+            .background(if (alarm) p.danger else p.surface2)
             .clickable(onClick = onClick)
             .padding(start = 14.dp, end = 20.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Box(
-            Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(if (r.alarm) Color.White else Color(0xFFFACC15)),
+            Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(if (alarm) Color.White else Color(0xFFFACC15)),
             contentAlignment = Alignment.Center,
         ) {
-            Ico(Icons.speedCamera, 34.dp, if (r.alarm) p.danger else Color(0xFF1A1400))
+            Ico(Icons.speedCamera, 34.dp, if (alarm) p.danger else Color(0xFF1A1400))
         }
         Column {
-            Txt(formatDistance(r.distanceM), 36, color = ink, weight = FontWeight.Bold, numeric = true, lineHeight = 1f)
-            Txt(
-                radarText(r),
-                17, color = if (r.alarm) Color.White else p.text2,
-            )
+            Txt(title, 36, color = ink, weight = FontWeight.Bold, numeric = true, lineHeight = 1f)
+            Txt(detail, 17, color = if (alarm) Color.White else p.text2)
         }
     }
 }

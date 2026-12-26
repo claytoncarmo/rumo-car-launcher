@@ -1516,6 +1516,11 @@ function speedState() {
 }
 function alertTick() {
   const a = radarAhead();
+  // Passou por um radar de velocidade: o aviso fica 5 s com a velocidade da passagem (o mesmo tempo do balão no app)
+  const last = state.radar;
+  if (last && KINDS[last.kind].enf && last.d < 60 && (!a || a.r.id !== last.id)) {
+    state.passed = { id: last.id, kind: last.kind, lim: last.lim, v: Math.round(state.speed), until: Date.now() + 5000 };
+  }
   const same = state.radar && a && state.radar.id === a.r.id;
   const inZone = a && a.d <= zoneOf(a.r) && (state.speed > 5 || same);
   if (!inZone) { if (state.radar) { state.radar = null; mapDirty = true; } return; }
@@ -1592,8 +1597,13 @@ function updateSpeedUI() {
     if (lastLim !== null) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
     lastLim = lim;
   }
-  const rd = $('#radar'); rd.hidden = !r;
-  if (r) {
+  const rd = $('#radar'), passed = state.passed && Date.now() < state.passed.until ? state.passed : null;
+  rd.hidden = !r && !passed;
+  if (passed) {
+    rd.classList.toggle('alarm', passed.v > passed.lim);
+    $('#rdD').textContent = `${passed.v} km/h`;
+    $('#rdS').textContent = `passou · ${KINDS[passed.kind].name.toLowerCase()} ${passed.lim} km/h`;
+  } else if (r) {
     const k = KINDS[r.kind];
     rd.classList.toggle('alarm', r.alarm);
     $('#rdD').textContent = fmtDist(r.d);
@@ -2647,6 +2657,7 @@ function toggleRadar() {
   const r = rdPick; if (!r) return;
   r.off = !r.off;
   if (r.off && state.radar && state.radar.id === r.id) state.radar = null;
+  if (r.off && state.passed && state.passed.id === r.id) state.passed = null;
   mapDirty = true; closeRadarPop(); updateSpeedUI();
   toast(r.off ? 'Radar desativado. Toque nele no mapa para ativar de novo' : 'Radar ativado de novo');
 }
@@ -2707,7 +2718,10 @@ function setSpeeding(on) {
 const ACT = {
   home: () => { closeAA(); closeSheet(); closeMenus(); },
   aa: (el, e) => { const r = el && el.id === 'mapCard' && e ? radarTouched(e) : null; if (r) openRadarPop(r); else openAA(); },
-  'radar-tap': () => { const r = state.radar && RADARS.find(x => x.id === state.radar.id); if (r) openRadarPop(r); },
+  'radar-tap': () => {
+    const shown = state.passed && Date.now() < state.passed.until ? state.passed : state.radar;
+    const r = shown && RADARS.find(x => x.id === shown.id); if (r) openRadarPop(r);
+  },
   'radar-close': () => closeRadarPop(),
   'radar-toggle': () => toggleRadar(),
   'aa-close': () => closeAA(),

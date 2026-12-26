@@ -498,10 +498,9 @@ private fun RadarSection(s: HomeState, a: HomeActions) {
             s.radarBubble,
         ) { a.setRadarBubble(!s.radarBubble) }
         if (s.radarBubble) {
-            if (!s.overlayAllowed) Txt("Falta liberar \"Sobrepor a outros apps\" para o Rumo.", 14, color = p.accentInk, maxLines = 2)
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (s.overlayAllowed) PillButton("Mostrar exemplo (30 s)", enabled = true, primary = false) { a.showBubbleSample() }
-                else PillButton("Liberar", enabled = true, primary = true) { a.askOverlay() }
+            if (!s.overlayAllowed) {
+                Txt("Falta liberar \"Sobrepor a outros apps\" para o Rumo.", 14, color = p.accentInk, maxLines = 2)
+                PillButton("Liberar", enabled = true, primary = true) { a.askOverlay() }
             }
         }
     }
