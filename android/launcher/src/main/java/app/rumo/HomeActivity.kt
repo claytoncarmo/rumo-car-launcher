@@ -94,6 +94,7 @@ import app.rumo.device.RadioStation
 import app.rumo.device.SourceInfo
 import app.rumo.core.MarkSpot
 import app.rumo.core.BubbleTrack
+import app.rumo.core.CarSpeedHold
 import app.rumo.core.DisabledRadars
 import app.rumo.core.Radar
 import app.rumo.core.RadarAlert
@@ -1990,8 +1991,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
     // ---- velocidade do carro (OBD) no lugar da do GPS, e o jeito de dirigir ----
 
-    private var carSpeed: Int? = null
-    private var carSpeedAt = 0L
+    private val carHold = CarSpeedHold()
+    private var speedFromCar = false
     private val drivingStyle = DrivingStyle()
     private var drivingAt = 0L
     // Resumo do minuto no registro do jeito de dirigir
@@ -2011,8 +2012,16 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private val fuelNow = FuelNow()
     private var fuelNowShownAt = 0L
 
-    /** A velocidade do carro, se o scanner a leu há pouco; senão null (vale a do GPS). */
-    private fun carSpeedFresh(): Int? = carSpeed?.takeIf { SystemClock.elapsedRealtime() - carSpeedAt < CAR_SPEED_FRESH_MS }
+    /** A velocidade do carro, se o scanner vem lendo; senão null (vale a do GPS). Ver [CarSpeedHold]. */
+    private fun carSpeedFresh(): Int? {
+        val speed = carHold.current(SystemClock.elapsedRealtime())
+        // A troca de origem fica no registro, para conferir um número que pula
+        if ((speed != null) != speedFromCar) {
+            speedFromCar = speed != null
+            alertLog.add(if (speedFromCar) "velocidade: a do carro" else "velocidade: a do GPS (carro sem leitura)")
+        }
+        return speed
+    }
 
     private fun withCarSpeed(info: GpsInfo): GpsInfo = carSpeedFresh()?.let { if (it != info.speedKmh) info.copy(speedKmh = it) else info } ?: info
 
@@ -2020,24 +2029,25 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private fun onCarSpeed(snap: app.rumo.device.ObdSnapshot) {
         val now = SystemClock.elapsedRealtime()
         val v = snap.number(0x0D) ?: return
-        carSpeed = v.toInt()
-        carSpeedAt = now
-        if (!onScreen) RadarBackgroundService.onCarSpeed(v.toInt())
-        if (state.gps.speedKmh != carSpeed) {
-            state.gps = state.gps.copy(speedKmh = carSpeed)
-            state.over = overSpeed.update(carSpeed, state.road?.limit)
+        // Uma leitura que falhou repete o valor anterior: não conta como leitura
+        if (0x0D in snap.fresh) carHold.onReading(v.toInt(), now)
+        val speed = carSpeedFresh()
+        if (speed != null && !onScreen) RadarBackgroundService.onCarSpeed(speed)
+        if (speed != null && state.gps.speedKmh != speed) {
+            state.gps = state.gps.copy(speedKmh = speed)
+            state.over = overSpeed.update(speed, state.road?.limit)
             // Na zona de um radar: o vermelho e os bipes seguem o velocímetro na hora, sem esperar a próxima posição do GPS
             state.radar?.let { cur ->
-                val updated = radars.withSpeed(cur, v.toInt())
+                val updated = radars.withSpeed(cur, speed)
                 if (updated != cur) {
                     state.radar = updated
-                    logRadar(updated, false, v.toInt())
+                    logRadar(updated, false, speed)
                     alarm(updated.takeIf { it.sound }?.closeness(radars.zoneM))
                 }
             }
-            passTrack.onSpeed(v.toInt())
+            passTrack.onSpeed(speed)
             sheetBubble?.let {
-                it.onSpeed(v.toInt())
+                it.onSpeed(speed)
                 showSheetBubble()
             }
         }
@@ -3075,7 +3085,6 @@ class HomeActivity : ComponentActivity(), HomeActions {
         const val TANK_MIN_L = 20
         const val TANK_MAX_L = 120
         /** A velocidade lida do carro vale por este tempo; depois volta a valer a do GPS. */
-        const val CAR_SPEED_FRESH_MS = 3_000L
         /** Com o carro lido, grava o diário a cada tanto (e ao sair da tela ou começar outra viagem). */
         const val DIARY_SAVE_MS = 60_000L
         /** Registro do scanner: batida fora de leitura e cópia no pendrive. */

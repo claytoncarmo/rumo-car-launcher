@@ -504,7 +504,7 @@ class ObdLink(
         const val FAST_ROUND_MS = 200L
         const val FAST_ROUND_MAX_MS = 800L
         /**
-         * Rodada com o Rumo fora da tela. Menor que os prazos de quem usa as leituras: 3 s para a velocidade do carro
+         * Rodada com o Rumo fora da tela. Menor que os prazos de quem usa as leituras: 5 s para a velocidade do carro
          * valer no lugar da do GPS e 5 s para o diário somar consumo e distância entre duas leituras.
          */
         const val SLOW_ROUND_MS = 2_000L
