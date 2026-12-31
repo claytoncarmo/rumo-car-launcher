@@ -93,6 +93,7 @@ import app.rumo.ui.RadioCmd
 import app.rumo.ui.RadioScan
 import app.rumo.core.OverSpeed
 import app.rumo.core.audioOwnerOf
+import app.rumo.core.radioStillPlays
 import app.rumo.device.RadioProbe
 import app.rumo.device.RadioNow
 import app.rumo.device.RadioStation
@@ -274,7 +275,11 @@ class HomeActivity : ComponentActivity(), HomeActions {
         RadioControl(
             this,
             prefs.getInt(PREF_RADIO_UNIT, 0).takeIf { it > 0 },
-            onLost = { radioLog("o serviço do app de rádio caiu (onServiceDisconnected)") },
+            onLost = {
+                radioLog("o serviço do app de rádio caiu (onServiceDisconnected)")
+                alertLog.add("rádio: o serviço caiu (outra fonte pegou o som)")
+                askOwner()
+            },
         ) { unit ->
             prefs.edit().putInt(PREF_RADIO_UNIT, unit).apply()
         }
@@ -676,8 +681,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
             }
             val asked = SystemClock.elapsedRealtime()
             lifecycleScope.launch {
-                // Abrir o Android Auto pelo Rumo marca a fonte como ele mesmo com o FM ainda tocando: pergunta ao aparelho
                 val name = withContext(radioIpc) { sourceInfo.current() }
+                val music = (getSystemService(AUDIO_SERVICE) as AudioManager).isMusicActive
+                alertLog.add("aba de volume: o aparelho informa \"$name\", serviço do rádio " +
+                    "${if (radioControl.connected) "vivo" else "sem ligação"}, mudo ${state.radioMuted}, som do Android $music")
                 if (name != null && audioOwnerOf(name) != null) {
                     lastRawOwner = name
                     applyAudioOwner(name)
@@ -1187,7 +1194,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
             state.toast = "ZLINK não encontrado neste aparelho"
             return
         }
-        state.source = Source.ZLINK
+        // Com o FM no ar, abrir o Android Auto não o para: a fonte muda quando o serviço do rádio cair (onLost)
+        if (!radioStillPlays(AudioOwner.ZLINK, state.radioMuted, radioControl.connected)) state.source = Source.ZLINK
         start(intent)
     }
 
@@ -1556,7 +1564,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
     }
 
     override fun openApp(app: AppEntry) {
-        sourceOf(app.pkg)?.let { state.source = it }
+        sourceOf(app.pkg)?.let {
+            val radioOn = it == Source.ZLINK && radioStillPlays(AudioOwner.ZLINK, state.radioMuted, radioControl.connected)
+            if (!radioOn) state.source = it
+        }
         state.sheet = Sheet.NONE
         start(Apps.launchIntent(app))
     }
@@ -3125,6 +3136,15 @@ class HomeActivity : ComponentActivity(), HomeActions {
         found?.let { state.source = it }
     }
 
+    /** O serviço do rádio caiu: pergunta ao aparelho quem ficou com o som (fora da tela não há aviso de troca). */
+    private fun askOwner() {
+        lifecycleScope.launch {
+            val name = withContext(radioIpc) { sourceInfo.current() }.orEmpty()
+            lastRawOwner = if (audioOwnerOf(name) == null) "" else name
+            applyAudioOwner(name)
+        }
+    }
+
     /**
      * Pacote ou classe vindos do sourceinfo → fonte do card; vazio não muda nada. Guarda o último valor válido:
      * quando o sourceinfo responder vazio ao abrir, é ele que vale.
@@ -3145,6 +3165,11 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }
         // Durante um aviso (pelo app do online), a fonte "outro app" é o próprio aviso: o card continua no FM
         if (owner == AudioOwner.OTHER && SystemClock.elapsedRealtime() < alertSourceUntil) return
+        // O Android Auto na tela com o FM ainda no ar: a fonte continua o rádio
+        if (radioStillPlays(owner, state.radioMuted, radioControl.connected)) {
+            state.source = Source.RADIO
+            return
+        }
         state.source = when (owner) {
             AudioOwner.ZLINK -> Source.ZLINK
             AudioOwner.RADIO -> Source.RADIO

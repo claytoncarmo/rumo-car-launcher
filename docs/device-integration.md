@@ -44,7 +44,7 @@ Interface `android.sourceservice.ISourceService`: `setcallback` (1), `removecall
 | Rádio | `com.hcn.autoradio` | `.RadioMain` |
 | Rádio parado, ou mexendo no sintonizador | `""` (vazio) | `""` |
 
-Avisa a cada troca de fonte, mesmo trocada fora do Rumo. **Não informa a faixa nem a estação** (`fileName` e `position` vêm vazios). O ZLINK repete `onMusicEvent` quase a cada segundo. Vazio quer dizer que não há fonte no momento; o Rumo mantém no card a última fonte não vazia.
+Avisa a cada troca de fonte, mesmo trocada fora do Rumo. **Não informa a faixa nem a estação** (`fileName` e `position` vêm vazios). O ZLINK repete `onMusicEvent` quase a cada segundo. **Com o Android Auto na tela, passa a informar o ZLINK mesmo com o FM ainda tocando:** quem diz se o rádio toca é a ligação com o serviço dele (vivo = tocando; ele morre quando o Android Auto toma o som), regra de `radioStillPlays`. Vazio quer dizer que não há fonte no momento; o Rumo mantém no card a última fonte não vazia.
 
 ### `fmradio` — estação do rádio
 

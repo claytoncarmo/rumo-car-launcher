@@ -20,6 +20,14 @@ fun shouldResumeRadio(radioIsSource: Boolean, muted: Boolean, serviceConnected: 
     radioIsSource && !muted && !serviceConnected
 
 /**
+ * O FM continua tocando, mesmo com o sourceinfo dizendo que a fonte é o Android Auto? Ele passa a informar o ZLINK assim
+ * que o app vai para a tela, com o rádio ainda no ar. O que prova é o serviço do rádio: quando o Android Auto toma o som
+ * de verdade, o serviço morre. Vivo e sem o mudo do Rumo, o rádio toca.
+ */
+fun radioStillPlays(owner: AudioOwner, muted: Boolean, serviceConnected: Boolean): Boolean =
+    owner == AudioOwner.ZLINK && !muted && serviceConnected
+
+/**
  * Pacote (onSourceChanged) ou classe (MusicInfo.className) → fonte. Vazio quer dizer "sem novidade" (veio vazio
  * ao mexer no sintonizador, com o rádio ainda tocando): null, e a tela mantém a fonte de antes. O próprio Rumo e o app
  * do rádio online (`app.rumo…`, que também toca os avisos) também são null: quem decide essa fonte é o Rumo (o nome

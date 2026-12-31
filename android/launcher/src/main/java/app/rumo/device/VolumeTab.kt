@@ -2,6 +2,7 @@ package app.rumo.device
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path as AndroidPath
@@ -28,6 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.VectorPath
 import app.rumo.core.BubblePlace
+import app.rumo.openRumoIntent
 import app.rumo.ui.Day
 import app.rumo.ui.Icons
 import app.rumo.ui.Night
@@ -57,9 +59,9 @@ class TabStation(val title: String, val detail: String, val playing: Boolean)
  * direita (o mesmo gesto do menu do Rumo) ou tocar abre o controle de volume; para cima ou para baixo muda o lugar, que fica
  * guardado. O Android não deixa uma janela só observar o dedo: a área da aba ([TOUCH_W] × [TOUCH_H]) fica com ela, e o
  * app de baixo não recebe toques ali. O controle aberto fecha sozinho depois de [HIDE_MS] ou
- * com um toque fora dele. Com o rádio tocando, ao lado do volume aparecem a estação (tocar abre a tela de rádio) e os
- * botões anterior, parar ou tocar e próxima ([TabRadio]). Views comuns, como o [RadarBubble]; pede a mesma permissão.
- * Thread principal.
+ * com um toque fora dele. São cartões separados: o volume, o botão que volta para a tela inicial do Rumo e, com o rádio
+ * tocando, a estação (tocar abre a tela de rádio) com anterior, parar ou tocar e próxima ([TabRadio]). Views comuns,
+ * como o [RadarBubble]; pede a mesma permissão. Thread principal.
  */
 class VolumeTab(context: Context, private val radio: TabRadio? = null, private val log: (String) -> Unit = {}) {
     private val ctx = context.applicationContext
@@ -89,7 +91,7 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         }
     }
     private val tabShape = GradientDrawable()
-    private val panelShape = GradientDrawable()
+    private val cardShapes = ArrayList<GradientDrawable>()
     private val trackShape = GradientDrawable()
     private val buttonShapes = ArrayList<GradientDrawable>()
     // Cada texto com a sua cor da paleta do app
@@ -218,8 +220,10 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         tabShape.setStroke(px(1), if (night) 0x66000000 else 0x66FFFFFF)
         // O mesmo desenho do controle de volume do Rumo: as cores saem da paleta do app
         val p = if (night) Night else Day
-        panelShape.setColor(p.surface.toArgb())
-        panelShape.setStroke(px(1), p.line.toArgb())
+        cardShapes.forEach {
+            it.setColor(p.surface.toArgb())
+            it.setStroke(px(1), p.line.toArgb())
+        }
         trackShape.setColor(p.surface3.toArgb())
         fill.setBackgroundColor(p.accent.toArgb())
         buttonShapes.forEach { it.setColor(p.surface2.toArgb()) }
@@ -238,11 +242,20 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         texts += this to color
     }
 
+    /** Um cartão do controle, com o fundo e a borda dos cartões do Rumo. */
+    private fun LinearLayout.card() {
+        setPadding(px(12), px(12), px(12), px(12))
+        background = GradientDrawable().apply { cornerRadius = px(28).toFloat() }.also { cardShapes += it }
+        // Toque no fundo do cartão não é toque fora
+        isClickable = true
+    }
+
     private fun icon(vector: ImageVector) = IconView(ctx, vector).also { icons += it }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun build(): FrameLayout {
         buttonShapes.clear()
+        cardShapes.clear()
         texts.clear()
         icons.clear()
 
@@ -272,6 +285,7 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         val volume = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
+            card()
             // As alturas das linhas do controle do app (44 e 17)
             addView(level, item(wrap, px(44)))
             addView(track, item(px(14), px(TRACK_H)))
@@ -279,16 +293,30 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
             addView(button(Icons.plus, 1), item(px(108), px(104)))
             addView(button(Icons.minus, -1), item(px(108), px(104)))
         }
+        val home = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            card()
+            contentDescription = "Voltar para a tela inicial do Rumo"
+            addView(icon(Icons.home), LinearLayout.LayoutParams(px(34), px(34)))
+            addView(text(15, MEDIUM) { it.text2 }.apply { text = "Início" }, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = px(6) })
+            setOnClickListener {
+                setOpen(false)
+                goHome()
+            }
+        }
+        val left = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(volume, LinearLayout.LayoutParams(px(132), wrap))
+            addView(home, LinearLayout.LayoutParams(px(132), px(HOME_H)).apply { topMargin = px(GAP) })
+        }
         station = buildStation()
         panel = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(px(12), px(12), px(12), px(12))
-            background = panelShape.apply { cornerRadius = px(28).toFloat() }
-            // Toque no fundo do controle não é toque fora
+            // O vão entre os cartões também não é toque fora
             isClickable = true
-            addView(volume)
-            addView(station, LinearLayout.LayoutParams(px(STATION_W), LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = px(12) })
+            addView(left)
+            addView(station, LinearLayout.LayoutParams(px(STATION_W), wrap).apply { leftMargin = px(GAP) })
             visibility = View.GONE
         }
 
@@ -304,23 +332,34 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         return view
     }
 
-    /** A estação (tocar abre a tela de rádio) e os botões anterior, parar ou tocar e próxima. */
+    private fun goHome() {
+        try {
+            openRumoIntent(ctx)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        } catch (e: RuntimeException) {
+            log("volume: a tela inicial não abriu ($e)")
+        }
+    }
+
+    /**
+     * O cartão do rádio, com as letras do card da tela inicial: a estação (tocar abre a tela de rádio) e os botões
+     * anterior, parar ou tocar e próxima.
+     */
     private fun buildStation(): View {
         fun shape(radius: Int) = GradientDrawable().apply { cornerRadius = px(radius).toFloat() }.also { buttonShapes += it }
         fun line(size: Int, typeface: Typeface, color: (Palette) -> Color) = text(size, typeface, color).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
-        stationTitle = line(36, BOLD) { it.text }
-        stationDetail = line(20, MEDIUM) { it.text2 }
+        stationTitle = line(27, BOLD) { it.text }
+        stationDetail = line(18, MEDIUM) { it.text2 }
         val name = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(px(16), px(16), px(16), px(16))
-            minimumHeight = px(150)
+            setPadding(px(12), px(12), px(12), px(12))
+            minimumHeight = px(104)
             background = shape(26)
             addView(stationTitle)
-            addView(stationDetail, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(8) })
+            addView(stationDetail, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) })
             setOnClickListener {
                 setOpen(false)
                 radio?.open()
@@ -328,7 +367,7 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         }
         fun button(view: IconView, onClick: () -> Unit) = FrameLayout(ctx).apply {
             background = shape(26)
-            addView(view, FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER))
+            addView(view, FrameLayout.LayoutParams(px(34), px(34), Gravity.CENTER))
             setOnClickListener {
                 onClick()
                 showStation()
@@ -338,13 +377,14 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         playIcon = icon(Icons.play)
         val buttons = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            fun add(v: View, left: Int) = addView(v, LinearLayout.LayoutParams(0, px(104), 1f).apply { leftMargin = px(left) })
+            fun add(v: View, left: Int) = addView(v, LinearLayout.LayoutParams(0, px(84), 1f).apply { leftMargin = px(left) })
             add(button(icon(Icons.prev)) { radio?.previous() }, 0)
             add(button(playIcon) { radio?.playPause() }, 10)
             add(button(icon(Icons.next)) { radio?.next() }, 10)
         }
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
+            card()
             addView(name, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
             addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(10) })
             visibility = View.GONE
@@ -439,7 +479,10 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         const val HIDE_MS = 4_000L
         const val HIDE_RADIO_MS = 6_000L
         const val RADIO_EVERY_MS = 500L
-        const val STATION_W = 340
+        const val STATION_W = 290
+        const val HOME_H = 88
+        /** Vão entre os cartões do controle. */
+        const val GAP = 12
         const val REPEAT_AFTER_MS = 400L
         const val REPEAT_MS = 160L
         // As fontes das telas em Compose (peso médio e negrito)

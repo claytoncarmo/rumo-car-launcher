@@ -40,6 +40,15 @@ class AudioOwnerTest {
     }
 
     @Test
+    fun androidAutoOnScreenDoesNotStopTheRadio() {
+        assertTrue(radioStillPlays(AudioOwner.ZLINK, muted = false, serviceConnected = true))
+        // O serviço do rádio morreu: o Android Auto tomou o som
+        assertFalse(radioStillPlays(AudioOwner.ZLINK, muted = false, serviceConnected = false))
+        assertFalse(radioStillPlays(AudioOwner.ZLINK, muted = true, serviceConnected = true))
+        assertFalse(radioStillPlays(AudioOwner.OTHER, muted = false, serviceConnected = true))
+    }
+
+    @Test
     fun emptyKeepsSource() {
         assertNull(audioOwnerOf(""))
         assertNull(audioOwnerOf(null))
