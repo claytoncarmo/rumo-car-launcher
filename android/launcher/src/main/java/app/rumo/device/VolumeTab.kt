@@ -152,7 +152,7 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
 
     private fun tabY() = BubblePlace.toPx(prefs.getFloat(PREF_Y, DEFAULT_Y), screenHeight() - px(TOUCH_H))
 
-    /** Troca entre a barra e o controle; o controle fica na altura da barra, sem sair da tela. */
+    /** Troca entre a barra e o controle; o controle fica na altura da aba, sem encostar no topo nem no pé da tela. */
     private fun setOpen(value: Boolean) {
         val view = root ?: return
         val p = params ?: return
@@ -170,7 +170,10 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
             panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
             val center = tabY() + px(TOUCH_H) / 2
             p.x = px(PANEL_LEFT)
-            p.y = (center - panel.measuredHeight / 2).coerceIn(0, (screenHeight() - panel.measuredHeight).coerceAtLeast(0))
+            // Com a aba perto do topo ou do pé da tela, o controle não cola na borda
+            val margin = px(PANEL_MARGIN)
+            val lowest = (screenHeight() - panel.measuredHeight - margin).coerceAtLeast(margin)
+            p.y = (center - panel.measuredHeight / 2).coerceIn(margin, lowest)
             keepOpen()
         } else {
             p.x = 0
@@ -526,6 +529,8 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         /** Opacidade da aba, para o app de baixo aparecer através dela. */
         const val TAB_ALPHA = 0.2f
         const val PANEL_LEFT = 24
+        /** Distância mínima do controle até o topo e o pé da tela, a mesma da lateral. */
+        const val PANEL_MARGIN = 24
         /** Altura do controle: o cartão do volume e a coluna do rádio com o Início fecham juntos. */
         const val PANEL_H = 452
         const val TRACK_H = 110
