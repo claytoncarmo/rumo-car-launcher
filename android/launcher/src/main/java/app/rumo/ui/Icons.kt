@@ -43,6 +43,7 @@ object Icons {
     // Play e pausa juntos: o ZLINK não informa se está tocando, então o botão só alterna
     val playPause = icon("play-pause", f("M3.5 5 12.5 12 3.5 19Z"), s("M17 5v14", 3f), s("M21.5 5v14", 3f))
     val play = icon("play", f("M7 4.5 19.5 12 7 19.5Z"))
+    val pause = icon("pause", s("M8 5v14M16 5v14", 4.2f))
     val stop = icon("stop", f(rect(6f, 6f, 12f, 12f, 1.5f)))
     val globe = icon(
         "globe",

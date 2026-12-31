@@ -3,9 +3,8 @@ package app.rumo.device
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
+import android.graphics.Path as AndroidPath
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
@@ -22,7 +21,17 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.VectorPath
 import app.rumo.core.BubblePlace
+import app.rumo.ui.Day
+import app.rumo.ui.Icons
+import app.rumo.ui.Night
+import app.rumo.ui.Palette
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -70,8 +79,8 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
     private lateinit var station: View
     private lateinit var stationTitle: TextView
     private lateinit var stationDetail: TextView
-    private lateinit var playIcon: MediaIcon
-    private val icons = ArrayList<MediaIcon>()
+    private lateinit var playIcon: IconView
+    private val icons = ArrayList<IconView>()
     /** Enquanto o controle está aberto, acompanha a estação (os comandos respondem depois). */
     private val radioTick = object : Runnable {
         override fun run() {
@@ -83,7 +92,8 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
     private val panelShape = GradientDrawable()
     private val trackShape = GradientDrawable()
     private val buttonShapes = ArrayList<GradientDrawable>()
-    private val texts = ArrayList<TextView>()
+    // Cada texto com a sua cor da paleta do app
+    private val texts = ArrayList<Pair<TextView, (Palette) -> Color>>()
     private var open = false
 
     /** Tema do app: controle escuro ou claro, e a barra com o contraste dele. */
@@ -191,7 +201,7 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         if (now == null) return
         if (stationTitle.text.toString() != now.title) stationTitle.text = now.title
         if (stationDetail.text.toString() != now.detail) stationDetail.text = now.detail
-        playIcon.shape = if (now.playing) MediaShape.PAUSE else MediaShape.PLAY
+        playIcon.icon = if (now.playing) Icons.pause else Icons.play
     }
 
     private fun update() {
@@ -204,29 +214,31 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
 
     private fun applyTheme() {
         // A barra fica sobre o vídeo de outro app: preenchimento translúcido com um contorno do tom oposto
-        tabShape.setColor(Color.parseColor(if (night) "#66FFFFFF" else "#66111111"))
-        tabShape.setStroke(px(1), Color.parseColor(if (night) "#66000000" else "#66FFFFFF"))
-        panelShape.setColor(Color.parseColor(if (night) "#F211151B" else "#F7FFFFFF"))
-        panelShape.setStroke(px(2), Color.parseColor(if (night) "#4B5563" else "#9AA3AE"))
-        val soft = Color.parseColor(if (night) "#262D37" else "#DBE1E8")
-        trackShape.setColor(soft)
-        buttonShapes.forEach { it.setColor(soft) }
-        val ink = Color.parseColor(if (night) "#EEF2F6" else "#0C1117")
-        texts.forEach { it.setTextColor(ink) }
-        icons.forEach { it.color = ink }
+        tabShape.setColor(if (night) 0x66FFFFFF else 0x66111111)
+        tabShape.setStroke(px(1), if (night) 0x66000000 else 0x66FFFFFF)
+        // O mesmo desenho do controle de volume do Rumo: as cores saem da paleta do app
+        val p = if (night) Night else Day
+        panelShape.setColor(p.surface.toArgb())
+        panelShape.setStroke(px(1), p.line.toArgb())
+        trackShape.setColor(p.surface3.toArgb())
+        fill.setBackgroundColor(p.accent.toArgb())
+        buttonShapes.forEach { it.setColor(p.surface2.toArgb()) }
+        texts.forEach { (view, color) -> view.setTextColor(color(p).toArgb()) }
+        icons.forEach { it.color = p.text.toArgb() }
     }
 
     private fun px(value: Int) = (value * ctx.resources.displayMetrics.density).roundToInt()
 
-    private fun text(size: Int, value: String = "") = TextView(ctx).apply {
+    private fun text(size: Int, typeface: Typeface, color: (Palette) -> Color) = TextView(ctx).apply {
         // Em pixels, para o tamanho de fonte do sistema não estourar o controle
         setTextSize(TypedValue.COMPLEX_UNIT_PX, px(size).toFloat())
-        typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+        this.typeface = typeface
         includeFontPadding = false
         gravity = Gravity.CENTER
-        text = value
-        texts += this
+        texts += this to color
     }
+
+    private fun icon(vector: ImageVector) = IconView(ctx, vector).also { icons += it }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun build(): FrameLayout {
@@ -242,16 +254,17 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         }
         dragTab(tab)
 
-        level = text(44)
-        range = text(14)
-        fill = View(ctx).apply { setBackgroundColor(ACCENT) }
+        level = text(44, BOLD) { it.text }.apply { fontFeatureSettings = "tnum" }
+        range = text(14, MEDIUM) { it.text3 }
+        fill = View(ctx)
         val track = FrameLayout(ctx).apply {
             background = trackShape.apply { cornerRadius = px(7).toFloat() }
             clipToOutline = true
             addView(fill, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, Gravity.BOTTOM))
         }
-        fun button(label: String, delta: Int) = text(56, label).apply {
+        fun button(vector: ImageVector, delta: Int) = FrameLayout(ctx).apply {
             background = GradientDrawable().apply { cornerRadius = px(26).toFloat() }.also { buttonShapes += it }
+            addView(icon(vector), FrameLayout.LayoutParams(px(44), px(44), Gravity.CENTER))
             holdToRepeat(this, delta)
         }
         fun item(width: Int, height: Int) = LinearLayout.LayoutParams(width, height).apply { topMargin = px(10) }
@@ -259,11 +272,12 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         val volume = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            addView(level, item(wrap, wrap))
+            // As alturas das linhas do controle do app (44 e 17)
+            addView(level, item(wrap, px(44)))
             addView(track, item(px(14), px(TRACK_H)))
-            addView(range, item(wrap, wrap))
-            addView(button("+", 1), item(px(108), px(104)))
-            addView(button("−", -1), item(px(108), px(104)))
+            addView(range, item(wrap, px(17)))
+            addView(button(Icons.plus, 1), item(px(108), px(104)))
+            addView(button(Icons.minus, -1), item(px(108), px(104)))
         }
         station = buildStation()
         panel = LinearLayout(ctx).apply {
@@ -293,12 +307,12 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
     /** A estação (tocar abre a tela de rádio) e os botões anterior, parar ou tocar e próxima. */
     private fun buildStation(): View {
         fun shape(radius: Int) = GradientDrawable().apply { cornerRadius = px(radius).toFloat() }.also { buttonShapes += it }
-        fun line(size: Int) = text(size).apply {
+        fun line(size: Int, typeface: Typeface, color: (Palette) -> Color) = text(size, typeface, color).apply {
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
         }
-        stationTitle = line(36)
-        stationDetail = line(20).apply { alpha = 0.7f }
+        stationTitle = line(36, BOLD) { it.text }
+        stationDetail = line(20, MEDIUM) { it.text2 }
         val name = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
@@ -312,23 +326,22 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
                 radio?.open()
             }
         }
-        fun button(icon: MediaIcon, onClick: () -> Unit) = FrameLayout(ctx).apply {
+        fun button(view: IconView, onClick: () -> Unit) = FrameLayout(ctx).apply {
             background = shape(26)
-            addView(icon, FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER))
+            addView(view, FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER))
             setOnClickListener {
                 onClick()
                 showStation()
                 keepOpen()
             }
         }
-        fun icon(shape: MediaShape) = MediaIcon(ctx, shape).also { icons += it }
-        playIcon = icon(MediaShape.PLAY)
+        playIcon = icon(Icons.play)
         val buttons = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             fun add(v: View, left: Int) = addView(v, LinearLayout.LayoutParams(0, px(104), 1f).apply { leftMargin = px(left) })
-            add(button(icon(MediaShape.PREVIOUS)) { radio?.previous() }, 0)
+            add(button(icon(Icons.prev)) { radio?.previous() }, 0)
             add(button(playIcon) { radio?.playPause() }, 10)
-            add(button(icon(MediaShape.NEXT)) { radio?.next() }, 10)
+            add(button(icon(Icons.next)) { radio?.next() }, 10)
         }
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -429,21 +442,27 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         const val STATION_W = 340
         const val REPEAT_AFTER_MS = 400L
         const val REPEAT_MS = 160L
-        val ACCENT = Color.parseColor("#FFB020")
+        // As fontes das telas em Compose (peso médio e negrito)
+        private val MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        private val BOLD = Typeface.create("sans-serif", Typeface.BOLD)
     }
 }
 
-private enum class MediaShape { PREVIOUS, PLAY, PAUSE, NEXT }
+/** Um ícone do app ([Icons]) numa View comum, com o mesmo desenho das telas em Compose. */
+private class IconView(context: Context, icon: ImageVector) : View(context) {
+    private class Stroke(val path: AndroidPath, val fill: Boolean, val width: Float)
 
-/** Ícone de mídia desenhado (os caracteres de mídia viram emoji em alguns aparelhos). */
-private class MediaIcon(context: Context, shape: MediaShape) : View(context) {
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val path = Path()
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private var strokes = strokesOf(icon)
 
-    var shape = shape
+    var icon = icon
         set(value) {
-            if (value == field) return
+            if (value === field) return
             field = value
+            strokes = strokesOf(value)
             invalidate()
         }
 
@@ -454,32 +473,20 @@ private class MediaIcon(context: Context, shape: MediaShape) : View(context) {
             invalidate()
         }
 
+    private fun strokesOf(icon: ImageVector) = icon.root.filterIsInstance<VectorPath>().map {
+        Stroke(PathParser().addPathNodes(it.pathData).toPath().asAndroidPath(), it.fill != null, it.strokeLineWidth)
+    }
+
     override fun onDraw(canvas: Canvas) {
-        val w = width.toFloat()
-        val h = height.toFloat()
-        fun bar(left: Float, right: Float) = canvas.drawRect(w * left, h * 0.1f, w * right, h * 0.9f, paint)
-        fun triangle(base: Float, tip: Float) {
-            path.rewind()
-            path.moveTo(w * base, h * 0.1f)
-            path.lineTo(w * tip, h * 0.5f)
-            path.lineTo(w * base, h * 0.9f)
-            path.close()
-            canvas.drawPath(path, paint)
-        }
-        when (shape) {
-            MediaShape.PLAY -> triangle(0.2f, 0.95f)
-            MediaShape.PAUSE -> {
-                bar(0.18f, 0.40f)
-                bar(0.60f, 0.82f)
+        canvas.scale(width / icon.viewportWidth, height / icon.viewportHeight)
+        for (s in strokes) {
+            if (s.fill) {
+                paint.style = Paint.Style.FILL
+                canvas.drawPath(s.path, paint)
             }
-            MediaShape.NEXT -> {
-                triangle(0.1f, 0.72f)
-                bar(0.74f, 0.9f)
-            }
-            MediaShape.PREVIOUS -> {
-                triangle(0.9f, 0.28f)
-                bar(0.1f, 0.26f)
-            }
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = s.width
+            canvas.drawPath(s.path, paint)
         }
     }
 }
