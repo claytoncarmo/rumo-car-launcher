@@ -396,6 +396,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         state.radarBackground = prefs.getBoolean(PREF_RADAR_BACKGROUND, true)
         state.radarBubble = prefs.getBoolean(PREF_RADAR_BUBBLE, false)
         state.obdBackground = prefs.getBoolean(PREF_OBD_BACKGROUND, true)
+        state.volumeTab = prefs.getBoolean(PREF_VOLUME_TAB, false)
         radars.zoneM = state.radarZoneM
         radars.marginKmh = state.radarMarginKmh
         state.radioMuted = prefs.getBoolean(PREF_RADIO_MUTED, false)
@@ -606,7 +607,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
     /**
      * O que continua com o Rumo fora da tela (o Android Auto na frente), num serviço em primeiro plano que para quando
-     * ele volta: os bipes de "acima do limite", o balão do radar e a leitura do carro. Sem os dados do mapa não há radar; o que
+     * ele volta: os bipes de "acima do limite", o balão do radar, a aba de volume e a leitura do carro. Sem os dados do mapa não há radar; o que
      * não continua (inclusive o scanner) para aqui.
      */
     private fun startBackground() {
@@ -614,7 +615,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
         val beeps = state.radarBackground && d != null
         val bubble = state.radarBubble && d != null && RadarBubble.allowed(this)
         val car = state.obdBackground && obd.running
-        if (isChangingConfigurations || !(beeps || bubble || car)) {
+        // No celular o volume tem botões
+        val volume = !BuildConfig.PHONE && state.volumeTab && RadarBubble.allowed(this)
+        if (isChangingConfigurations || !(beeps || bubble || volume || car)) {
             obd.stop()
             return
         }
@@ -630,7 +633,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 this,
                 RadarBackgroundService.Config(
                     data = d, zoneM = state.radarZoneM, marginKmh = state.radarMarginKmh,
-                    beeps = beeps, bubble = bubble, theme = state.theme, car = car, carSpeed = ::carSpeedFresh, onRefused = refused, log = alertLog::add,
+                    beeps = beeps, bubble = bubble, theme = state.theme, volume = volume, car = car, carSpeed = ::carSpeedFresh, onRefused = refused, log = alertLog::add,
                     onMissing = { setRadarDisabled(it, true) },
                 ),
             )
@@ -1574,6 +1577,12 @@ class HomeActivity : ComponentActivity(), HomeActions {
     override fun setRadarBubble(on: Boolean) {
         state.radarBubble = on
         prefs.edit().putBoolean(PREF_RADAR_BUBBLE, on).apply()
+        if (on && !state.overlayAllowed) askOverlay()
+    }
+
+    override fun setVolumeTab(on: Boolean) {
+        state.volumeTab = on
+        prefs.edit().putBoolean(PREF_VOLUME_TAB, on).apply()
         if (on && !state.overlayAllowed) askOverlay()
     }
 
@@ -3015,6 +3024,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         const val PREF_RADAR_MARGIN = "radar_margin_kmh"
         /** Balão do radar por cima dos outros apps, e a leitura do carro com o Rumo fora da tela. */
         const val PREF_RADAR_BUBBLE = "radar_bubble"
+        const val PREF_VOLUME_TAB = "volume_tab"
         const val PREF_OBD_BACKGROUND = "obd_background"
         const val CAR_GIVE_UP_MS = 10 * 60_000L
         /** Bipes de radar com o Rumo fora da tela. */

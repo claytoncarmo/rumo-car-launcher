@@ -502,6 +502,9 @@ body.kiosk .frame{border-radius:0;box-shadow:none}
 .night-alert .ic{width:44px;height:44px}
 .night-alert.alarm{color:#e5484d}
 .night-bot{text-align:center;font-size:20px;color:#5f4618}
+.vtab{position:absolute;left:0;top:50%;transform:translateY(-50%);width:32px;height:200px;background:none;border:0;padding:0;touch-action:none;cursor:pointer}
+.vtab::after{content:'';position:absolute;left:2px;top:30px;width:10px;height:140px;border-radius:6px;background:rgba(255,255,255,.4);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.vol.edge{left:8px}
 .aa{position:absolute;inset:0;z-index:35;background:radial-gradient(ellipse at 50% 40%,#1d232c,#0a0c0f 70%);color:#e9edf2;
   display:grid;place-items:center;text-align:center;padding:40px;animation:fade .25s ease}
 .aa-in{max-width:640px;display:flex;flex-direction:column;align-items:center;gap:16px}
@@ -951,10 +954,11 @@ body.embed .app{padding-block:8px;gap:8px}
         </div>
         <div class="vol" id="vol" hidden></div>
         <div class="aa" id="aa" hidden>
+          <button class="vtab" id="vtab" aria-label="Volume (arraste para a direita)" hidden></button>
           <div class="aa-in">
             <svg class="ic"><use href="#i-cast"/></svg>
             <h3>Android Auto em primeiro plano</h3>
-            <p>Simulação. No aparelho, o app do Android Auto ocupa a tela inteira e cuida da navegação. Aqui o Rumo fica em silêncio e não desenha nada por cima: limite e radares ficam com o Waze ou o Maps. Ao voltar para o Rumo, os alertas voltam.</p>
+            <p>Simulação. No aparelho, o app do Android Auto ocupa a tela inteira e cuida da navegação. Aqui o Rumo fica em silêncio. Por cima dele, só o que você ligar em Configurações: o balão do radar e a aba de volume (a barra na borda esquerda; arraste para a direita).</p>
             <button class="btn-soft press" data-act="aa-close">Voltar ao Rumo</button>
           </div>
         </div>
@@ -1197,7 +1201,7 @@ const PROFILES = { '1024': { w: 1024, h: 600 }, '1280': { w: 1280, h: 720 }, '20
    ================================================================ */
 const ZONE = { min: 100, max: 1000, step: 50, def: 300 };
 const MARGIN = { min: 0, max: 10, def: 0 };
-const DEFAULTS = { theme: 'auto', profile: '1280', radarDist: ZONE.def, radarMargin: MARGIN.def, tankL: 45, avgKm: 40, radarBg: true, radarBubble: false, obdBg: true };
+const DEFAULTS = { theme: 'auto', profile: '1280', radarDist: ZONE.def, radarMargin: MARGIN.def, tankL: 45, avgKm: 40, radarBg: true, radarBubble: false, obdBg: true, volTab: false };
 const settings = Object.assign({}, DEFAULTS, store.get('settings', {}));
 settings.radarDist = clamp(Math.round(+settings.radarDist || ZONE.def), ZONE.min, ZONE.max);
 settings.radarMargin = clamp(Math.round(+settings.radarMargin || 0), MARGIN.min, MARGIN.max);
@@ -1581,7 +1585,7 @@ function alarmLoop() {
 
 
 /* Android Auto (simulado) */
-function openAA() { closeSheet(); closeMenus(); state.aa = true; $('#aa').hidden = false; markDock(); }
+function openAA() { closeSheet(); closeMenus(); state.aa = true; $('#aa').hidden = false; $('#vtab').hidden = !settings.volTab; markDock(); }
 function closeAA() { state.aa = false; $('#aa').hidden = true; markDock(); }
 
 /* ================================================================
@@ -2541,6 +2545,8 @@ function settingsMain() {
         <button class="btn-pill press ${settings.obdBg !== false ? 'primary' : ''}" data-act="obd-bg">${settings.obdBg !== false ? 'Ligado' : 'Desligado'}</button></div>
     </div>
     <div class="st-col"><div class="scard"><h3>Sistema</h3>
+      <div class="srow"><div><b>Volume por cima do Android Auto</b><small>Uma barra fina na borda esquerda: arraste para a direita para abrir o volume, ou para cima e para baixo para mudar o lugar. Os toques em cima dela não chegam ao app de baixo.</small></div>
+        <button class="btn-pill press ${settings.volTab ? 'primary' : ''}" data-act="vol-tab">${settings.volTab ? 'Ligado' : 'Desligado'}</button></div>
       <div class="srow"><div><b>Reiniciar o Android</b><small>Reinicia o Android do aparelho (como desligar e ligar). Funciona só com o carro parado.</small></div>
         <button class="btn-pill press ${state.armed === 'reboot' ? 'primary' : ''}" data-act="reboot">${state.armed === 'reboot' ? 'Toque de novo' : 'Reiniciar'}</button></div>
       <div class="srow"><div><b>Tema</b><small>Automático segue o farol do carro; o botão ao lado do relógio alterna entre automático, escuro e claro.</small></div></div>
@@ -2672,6 +2678,7 @@ initUpd();
 function closeMenus() { state.gmenu = false; $('#gmenu').hidden = true; closeVol(); }
 function openVol() {
   state.volOpen = true; state.volTick++; renderVol(); $('#vol').hidden = false;
+  $('#vol').classList.toggle('edge', !!state.aa);
   clearTimeout(volTimer); volTimer = setTimeout(closeVol, 4000);
 }
 let volTimer = null;
@@ -2749,6 +2756,7 @@ const ACT = {
   'tank-inc': () => { settings.tankL = Math.min(120, settings.tankL + 1); applySettings(); renderSheet(); },
   'margin-dec': () => { settings.radarMargin = Math.max(MARGIN.min, settings.radarMargin - 1); applySettings(); renderSheet(); },
   'margin-inc': () => { settings.radarMargin = Math.min(MARGIN.max, settings.radarMargin + 1); applySettings(); renderSheet(); },
+  'vol-tab': () => { settings.volTab = !settings.volTab; applySettings(); renderSheet(); },
   'radar-bubble': () => { settings.radarBubble = !settings.radarBubble; applySettings(); renderSheet(); },
   'obd-bg': () => { settings.obdBg = settings.obdBg === false; applySettings(); renderSheet(); },
   'radar-bg': () => { settings.radarBg = settings.radarBg === false; applySettings(); renderSheet(); },
@@ -2842,7 +2850,7 @@ stage.addEventListener('pointerdown', e => {
    numa favorita abre o menu dela */
 let drag = null, lp = null, swipe = null;
 stage.addEventListener('pointerdown', e => {
-  if (e.target.closest('#dock')) drag = { x: e.clientX, opened: false };
+  if (e.target.closest('#dock, #vtab')) drag = { x: e.clientX, opened: false };
   if (e.target.closest('#stackCard')) swipe = { x: e.clientX, done: false };
   const fav = e.target.closest('.fav[data-fav]');
   if (fav) lp = { x: e.clientX, y: e.clientY, t: setTimeout(() => { lp = null; suppressUntil = Date.now() + 500; state.favMenu = +fav.dataset.fav; renderRadioRight(); }, 600) };

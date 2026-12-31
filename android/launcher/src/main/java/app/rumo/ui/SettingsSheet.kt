@@ -149,7 +149,7 @@ fun SettingsSheet(s: HomeState, a: HomeActions) {
         val right: @Composable ColumnScope.() -> Unit = {
             if (tab == SettingsTab.SETTINGS) {
                 // Reiniciar o Android é coisa do multimídia
-                if (!BuildConfig.PHONE) SystemSection(a)
+                if (!BuildConfig.PHONE) SystemSection(s, a)
                 BackupSection(s, a)
             } else if (tab == SettingsTab.UPDATES) {
                 DataSection(s, a)
@@ -618,7 +618,7 @@ private fun BackupSection(s: HomeState, a: HomeActions) {
 
 /** Reiniciar o Android: o aparelho não tem botão para isso. Pede um segundo toque para não reiniciar sem querer. */
 @Composable
-private fun SystemSection(a: HomeActions) {
+private fun SystemSection(s: HomeState, a: HomeActions) {
     val p = LocalPalette.current
     var confirming by remember { mutableStateOf(false) }
     LaunchedEffect(confirming) {
@@ -628,6 +628,16 @@ private fun SystemSection(a: HomeActions) {
         }
     }
     SectionCard("Sistema") {
+        SwitchRow(
+            "Volume por cima do Android Auto",
+            "Uma barra fina na borda esquerda: arraste para a direita para abrir o volume, ou para cima e para baixo para " +
+                "mudar o lugar. Os toques em cima dela não chegam ao app de baixo.",
+            s.volumeTab,
+        ) { a.setVolumeTab(!s.volumeTab) }
+        if (s.volumeTab && !s.overlayAllowed) {
+            Txt("Falta liberar \"Sobrepor a outros apps\" para o Rumo.", 14, color = p.accentInk, maxLines = 2)
+            PillButton("Liberar", enabled = true, primary = true) { a.askOverlay() }
+        }
         Txt("Reinicia o Android do aparelho (como desligar e ligar). Funciona só com o carro parado.", 16, color = p.text2, maxLines = 3)
         PillButton(
             text = if (confirming) "Toque de novo para reiniciar" else "Reiniciar o Android",

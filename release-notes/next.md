@@ -1,8 +1,8 @@
 # Próxima versão
 
 - Rádio online pelo Wi-Fi, num app à parte instalado pela tela de rádio
-- Página Carro: consumo, troca de óleo e diário de viagens
-- Cartão Viagem e Motor (arraste para trocar): autonomia e jeito de dirigir
+- Carro: consumo, autonomia, jeito de dirigir, troca de óleo e diário de viagens
 - Radar: bipes e balão no Android Auto, velocidade ao passar e opção desativar
+- Volume por cima do Android Auto: arraste a aba na borda esquerda
 - Backup e restauração das configurações pelo pendrive
 - Menos avisos de radar da via ao lado, tela sempre ligada e correções de erros

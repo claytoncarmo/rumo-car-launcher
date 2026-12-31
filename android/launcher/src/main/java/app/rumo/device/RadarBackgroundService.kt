@@ -29,6 +29,7 @@ import java.util.concurrent.Executors
  * - os bipes de "acima do limite do radar" (o aviso de entrada fica para quando o Rumo está na tela);
  * - o balão com o limite do radar e a velocidade por cima do outro app ([RadarBubbleController]), da distância do
  *   aviso até passar pelo radar;
+ * - a aba de volume na borda esquerda ([VolumeTab]);
  * - a leitura do carro: o scanner é da tela inicial ([ObdLink]); o serviço só mantém o processo vivo para ela seguir.
  *
  * A posição vem do GPS; a velocidade, do scanner quando ele está lendo ([Config.carSpeed]), senão do GPS. No teste de
@@ -46,6 +47,8 @@ class RadarBackgroundService : Service() {
         val bubble: Boolean,
         /** Tema escolhido no app: o balão segue o mesmo, claro ou escuro. */
         val theme: ThemeMode,
+        /** A aba de volume na borda esquerda. */
+        val volume: Boolean,
         /** O scanner continua lendo o carro. */
         val car: Boolean,
         /** Velocidade do carro pelo scanner, se lida há pouco; null vale a do GPS. */
@@ -60,6 +63,7 @@ class RadarBackgroundService : Service() {
     private var cfg: Config? = null
     private var alerts: Alerts? = null
     private var bubble: RadarBubbleController? = null
+    private var volume: VolumeTab? = null
     private var gps: Gps? = null
     private val watch = RadarWatch()
     private var alert: RadarAlert? = null
@@ -111,6 +115,10 @@ class RadarBackgroundService : Service() {
             if (c.bubble) {
                 bubble = RadarBubbleController(this, { c.log("[fora da tela] $it") }, ::onRadarMissing).also { it.zoneM = c.zoneM }
             }
+            if (c.volume) {
+                volume = VolumeTab(this) { c.log("[fora da tela] $it") }.also { it.show() }
+                themeTick.run()
+            }
             // Só com a leitura do carro ligada, o GPS não faz falta
             if (c.beeps || c.bubble) gps = Gps(this, ::onGps).also { it.start() }
             c.log("[fora da tela] ligado: ${parts(c)} ${alerts?.audioState().orEmpty()}")
@@ -119,8 +127,23 @@ class RadarBackgroundService : Service() {
         return START_NOT_STICKY
     }
 
+    /** O tema da aba de volume, que fica na tela mesmo sem posição do GPS (o farol pode acender a qualquer hora). */
+    private val themeTick = object : Runnable {
+        override fun run() {
+            val c = cfg ?: return
+            val systemNight = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+            roadsThread.execute {
+                val night = c.theme.night(
+                    LocalDateTime.now().hour, systemNight, if (BuildConfig.PHONE) null else CarStatus.headlight(),
+                )
+                handler.post { volume?.night = night }
+            }
+            handler.postDelayed(this, THEME_EVERY_MS)
+        }
+    }
+
     private fun parts(c: Config) = listOfNotNull(
-        "bipes de radar".takeIf { c.beeps }, "balão".takeIf { c.bubble }, "leitura do carro".takeIf { c.car },
+        "bipes de radar".takeIf { c.beeps }, "balão".takeIf { c.bubble }, "volume".takeIf { c.volume }, "leitura do carro".takeIf { c.car },
     ).joinToString(", ")
 
     private fun onGps(info: GpsInfo, fix: Boolean) {
@@ -206,6 +229,9 @@ class RadarBackgroundService : Service() {
         // Na hora: o Rumo já está na tela, e o onDestroy (com o resto) vem depois
         bubble?.close()
         bubble = null
+        handler.removeCallbacks(themeTick)
+        volume?.close()
+        volume = null
         stopForeground(true)
         stopSelf()
     }
@@ -217,6 +243,7 @@ class RadarBackgroundService : Service() {
         roadsThread.shutdown()
         alerts?.stop()
         bubble?.close()
+        volume?.close()
         gps?.stop()
         cfg?.log("[fora da tela] desligado")
         cfg = null
@@ -242,6 +269,7 @@ class RadarBackgroundService : Service() {
     companion object {
         private const val CHANNEL = "radar_beeps"
         private const val NOTIFICATION_ID = 8
+        private const val THEME_EVERY_MS = 3_000L
 
         @Volatile private var config: Config? = null
         // O serviço rodando (mesmo processo, thread principal): para parar sem stopService (ver onStartCommand)
@@ -262,10 +290,10 @@ class RadarBackgroundService : Service() {
             context.startForegroundService(Intent(context, RadarBackgroundService::class.java))
         }
 
-        /** A leitura do carro parou de vez: sem bipes nem balão para cuidar, o serviço não tem mais o que fazer. */
+        /** A leitura do carro parou de vez: sem bipes, balão nem volume para cuidar, o serviço não tem mais o que fazer. */
         fun carStopped() {
             val c = instance?.cfg ?: config ?: return
-            if (!c.beeps && !c.bubble) stop()
+            if (!c.beeps && !c.bubble && !c.volume) stop()
         }
 
         /** Desliga (na thread principal). Um pedido ainda não começado para sozinho ao ver que não há configuração. */

@@ -68,6 +68,8 @@ A seção **Sistema** das configurações da home tem o botão **Reiniciar o And
 
 **Volume flutuante:** arrastar o dedo para a direita no menu da esquerda (no celular, para cima, em pé ou deitado) abre um controle grande de volume (música: `AudioManager.adjustStreamVolume`; segurar repete) que recolhe sozinho em 4 s sem toque. **Teste dos botões** (Configurações da home › Diagnósticos, `ui/KeyTestSheet.kt`): lista as teclas que o Android entrega ao Rumo, a tela apagando/acendendo e, se der, o `getevent` do driver de entrada; não toca na MCU.
 
+**Volume sobre outros apps (`device/VolumeTab.kt`, só no multimídia):** com a chave ligada em Configurações da home › Sistema, o serviço de fora da tela desenha uma barra fina e translúcida na borda esquerda (mesma permissão do balão). Uma janela sobreposta não consegue só observar o gesto: os 32 × 200 px da aba ficam com ela, e o app de baixo não recebe toques ali. Arrastar para a direita abre o controle (volume de música, segurar repete), que fecha em 4 s ou com um toque fora; arrastar na vertical muda o lugar.
+
 `build.yml` é o passo comum de compilar e testar (chamado pelos dois primeiros). Em todos os casos o `versionCode` é `1000 + número de commits`, sempre crescente.
 
 **Lançar uma versão estável:**

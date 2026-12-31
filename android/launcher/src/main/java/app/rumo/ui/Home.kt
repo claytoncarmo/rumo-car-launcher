@@ -223,6 +223,7 @@ class HomeState {
     var radarBackground by mutableStateOf(true)
     /** Balão com o limite do radar e a velocidade por cima dos outros apps, e se o Android já liberou. */
     var radarBubble by mutableStateOf(false)
+    var volumeTab by mutableStateOf(false)
     var overlayAllowed by mutableStateOf(false)
     /** O scanner continua lendo o carro com o Rumo fora da tela (mais devagar). */
     var obdBackground by mutableStateOf(true)
@@ -361,6 +362,7 @@ interface HomeActions {
     fun setRadarBackground(on: Boolean)
     /** Balão do radar por cima dos outros apps; ligar sem a permissão abre a tela dela. */
     fun setRadarBubble(on: Boolean)
+    fun setVolumeTab(on: Boolean)
     fun askOverlay()
     fun setObdBackground(on: Boolean)
     /** Guarda um ponto no lugar de [spot] (radar, lombada…); [bothWays] ignora o sentido do carro. */
