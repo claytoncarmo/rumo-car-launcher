@@ -56,7 +56,10 @@ import app.rumo.device.RadioControl
 import app.rumo.device.BluetoothProbe
 import app.rumo.device.BackgroundSoundTestService
 import app.rumo.device.CrashReport
+import app.rumo.device.PerfMonitor
+import app.rumo.device.PerfSituation
 import app.rumo.device.RadarBackgroundService
+import app.rumo.device.VolumeTab
 import app.rumo.device.RadarBubble
 import app.rumo.device.RadarBubbleController
 import app.rumo.device.TabRadio
@@ -184,6 +187,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private val alertLog = AlertLog()
     // Registro do scanner com a chave desligada (Rumo/obd-ignition.log): quando o carro e o scanner deixam de responder
     private val obdLog = AlertLog("obd-ignition.log", "obd-ignition-previous.log")
+    // Medição do desempenho (Rumo/performance.log), com o Rumo na tela ou atrás de outro app
+    private val perfLog = AlertLog("performance.log", "performance-previous.log")
+    private var perf: PerfMonitor? = null
     // Registro do jeito de dirigir (Rumo/driving.log): o que somou pontos e um resumo por minuto, para calibrar
     private val drivingLog = AlertLog("driving.log", "driving-previous.log")
     // Registro do tanque (Rumo/fuel-level.log), ligado por 5 min no botão dos diagnósticos: cada leitura do nível
@@ -198,10 +204,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private var loggedGps: GpsStatus? = null
 
     // Vias e radares: uma thread só, que lê o roads.db e guarda o estado do casamento com a via
-    private val drive = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val drive = Executors.newSingleThreadExecutor { Thread(it, "rumo-vias") }.asCoroutineDispatcher()
     // Ouvintes e leituras do sourceinfo e do fmradio: uma thread só, para ligar e desligar sempre na ordem pedida
     // (sair e voltar rápido ao Rumo não deixa um ouvinte ligado com o ZLINK na tela)
-    private val radioIpc = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private val radioIpc = Executors.newSingleThreadExecutor { Thread(it, "rumo-radio") }.asCoroutineDispatcher()
     // Uma ligação com o serviço do rádio por vez, e um comando de sintonia por vez (busca, passo, estação, play)
     private val radioConnect = Mutex()
     private val radioCommands = Mutex()
@@ -286,7 +292,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private var loggedOwner: String? = null
     // Registro dos comandos do rádio em arquivo, gravado numa thread só (na ordem), e o da sessão anterior
     private val radioLogFile by lazy { File(filesDir, "radio-log.txt") }
-    private val logWriter = Executors.newSingleThreadExecutor()
+    private val logWriter = Executors.newSingleThreadExecutor { Thread(it, "rumo-reg-radio") }
     @Volatile private var previousRadioLog: List<String> = emptyList()
     // Scanner OBD2 (Bluetooth): a ligação com o carro. A leitura completa só roda com a folha do carro aberta.
     private val obd by lazy {
@@ -393,7 +399,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }
         alerts = Alerts(this, alertLog::add)
         // Os registros vão sozinhos para o pendrive (o multimídia desliga com o Rumo na tela, sem passar pela saída)
-        for (log in listOf(alertLog, obdLog, drivingLog, fuelLog)) log.copyEvery(this, LOG_COPY_MS) { getExternalFilesDirs(null).drop(1).filterNotNull() }
+        for (log in listOf(alertLog, obdLog, drivingLog, fuelLog, perfLog)) log.copyEvery(this, LOG_COPY_MS) { getExternalFilesDirs(null).drop(1).filterNotNull() }
+        perf = PerfMonitor(this, perfLog, ::perfSituation).also { it.start() }
         state.favorites = Favorites.decode(prefs.getString(PREF_FAVORITES, null))
         lifecycleScope.launch { state.myPoints = withContext(drive) { minePointsLoaded() } }
         state.radarZoneM = RadarSettings.zone(prefs.getInt(PREF_RADAR_ZONE, RadarSettings.ZONE_DEFAULT))
@@ -602,6 +609,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         saveDiary()
         saveTankSamples()
         obdLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
+        perfLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
         drivingLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
         cancelObdSearch?.invoke()
         state.radar = null
@@ -610,6 +618,25 @@ class HomeActivity : ComponentActivity(), HomeActions {
         alertLog.add("tela: Rumo saiu da tela")
         alertLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
         super.onStop()
+    }
+
+    /** O que entra em cada linha da medição de desempenho (Rumo/performance.log). */
+    private fun perfSituation(): PerfSituation {
+        val on = ArrayList<String>()
+        if (onScreen) {
+            if (state.sheet != Sheet.NONE) on += "folha ${state.sheet.name.lowercase()}"
+            if (obd.running) on += "leitura do carro"
+        } else {
+            RadarBackgroundService.activeParts()?.let { on += it }
+        }
+        if (VolumeTab.isOpen) on += "controle de volume aberto"
+        if (webPlaying()) {
+            on += "rádio online"
+        } else if (state.source == Source.RADIO && !state.radioMuted) {
+            on += "rádio FM"
+        }
+        if (RadarBackgroundService.nearRadar) on += "perto de radar"
+        return PerfSituation(if (onScreen) "na tela" else "fora da tela", on)
     }
 
     /** A aba de volume por cima de outros apps (no celular o volume tem botões). */
@@ -625,6 +652,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 state.source = Source.WEB
                 return
             }
+            val asked = SystemClock.elapsedRealtime()
             lifecycleScope.launch {
                 // Abrir o Android Auto pelo Rumo marca a fonte como ele mesmo com o FM ainda tocando: pergunta ao aparelho
                 val name = withContext(radioIpc) { sourceInfo.current() }
@@ -636,6 +664,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
                     state.source = Source.RADIO
                 }
                 if (state.source == Source.RADIO) refreshRadio()
+                perf?.note("aba de volume: o rádio respondeu em ${SystemClock.elapsedRealtime() - asked} ms")
             }
         }
 
@@ -759,6 +788,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
             saveTankSamples()
             RadarBackgroundService.carStopped()
         }
+        perf?.stop()
         unregisterReceiver(packagesChanged)
         alerts.stop()
         radioControl.disconnect()

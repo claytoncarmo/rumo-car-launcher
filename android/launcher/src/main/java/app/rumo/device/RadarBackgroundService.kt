@@ -73,7 +73,7 @@ class RadarBackgroundService : Service() {
     private val handler = Handler(Looper.getMainLooper())
 
     // As vias vêm do banco: fora da thread principal. O resto (radar, bipes e balão) é nela
-    private val roadsThread = Executors.newSingleThreadExecutor()
+    private val roadsThread = Executors.newSingleThreadExecutor { Thread(it, "rumo-vias-fora") }
     private val matcher = RoadMatcher()
     private val radarRoads = RadarRoads()
     private var gpsOk = false
@@ -280,6 +280,9 @@ class RadarBackgroundService : Service() {
         /** Na zona de um radar agora (lido pela thread do scanner, que aí lê mais vezes). */
         @Volatile var nearRadar = false
             private set
+
+        /** O que o serviço está mantendo fora da tela (para a medição de desempenho); null desligado. */
+        fun activeParts(): String? = instance?.let { s -> s.cfg?.let(s::parts) }?.takeIf { it.isNotEmpty() }
 
         /** O scanner leu a velocidade do carro com o Rumo fora da tela (thread principal). */
         fun onCarSpeed(speedKmh: Int) {

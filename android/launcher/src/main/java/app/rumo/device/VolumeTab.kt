@@ -123,6 +123,7 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         root = null
         params = null
         open = false
+        isOpen = false
         try {
             wm.removeView(view)
         } catch (e: IllegalArgumentException) {
@@ -142,6 +143,7 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         handler.removeCallbacks(radioTick)
         if (value == open) return
         open = value
+        isOpen = value
         tab.visibility = if (value) View.GONE else View.VISIBLE
         panel.visibility = if (value) View.VISIBLE else View.GONE
         if (value) {
@@ -399,7 +401,11 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         }
     }
 
-    private companion object {
+    companion object {
+        /** O controle está aberto agora (para a medição de desempenho). */
+        var isOpen = false
+            private set
+
         /** Lugar da aba na altura da tela, de 0 a 1 (entra no backup). */
         const val PREF_Y = "volume_tab_y"
         const val DEFAULT_Y = 0.5f
