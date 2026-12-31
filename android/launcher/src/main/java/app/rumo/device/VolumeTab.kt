@@ -55,12 +55,13 @@ interface TabRadio {
 class TabStation(val title: String, val detail: String, val playing: Boolean)
 
 /**
- * A aba de volume por cima de outros apps: uma barra fina e translúcida perto da borda esquerda. Arrastar dela para a
- * direita (o mesmo gesto do menu do Rumo) ou tocar abre o controle de volume; para cima ou para baixo muda o lugar, que fica
+ * A aba de volume por cima de outros apps: uma orelha estreita presa na borda esquerda, quase transparente
+ * ([TAB_ALPHA]). Tocar ou arrastar um pouco para a direita abre o controle; para cima ou para baixo muda o lugar, que fica
  * guardado. O Android não deixa uma janela só observar o dedo: a área da aba ([TOUCH_W] × [TOUCH_H]) fica com ela, e o
  * app de baixo não recebe toques ali. O controle aberto fecha sozinho depois de [HIDE_MS] ou
- * com um toque fora dele. São cartões separados: o volume, o botão que volta para a tela inicial do Rumo e, com o rádio
- * tocando, a estação (tocar abre a tela de rádio) com anterior, parar ou tocar e próxima ([TabRadio]). Views comuns,
+ * com um toque fora dele. São cartões separados que fecham na mesma altura ([PANEL_H]): o volume à esquerda e, à direita,
+ * a estação com o rádio tocando (tocar abre a tela de rádio) com anterior, parar ou tocar e próxima ([TabRadio]) e o
+ * botão que volta para a tela inicial do Rumo. Views comuns,
  * como o [RadarBubble]; pede a mesma permissão. Thread principal.
  */
 class VolumeTab(context: Context, private val radio: TabRadio? = null, private val log: (String) -> Unit = {}) {
@@ -82,6 +83,10 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
     private lateinit var stationTitle: TextView
     private lateinit var stationDetail: TextView
     private lateinit var playIcon: IconView
+    private lateinit var radioIcon: IconView
+    private lateinit var playShape: GradientDrawable
+    private lateinit var home: LinearLayout
+    private lateinit var homeLabel: TextView
     private val icons = ArrayList<IconView>()
     /** Enquanto o controle está aberto, acompanha a estação (os comandos respondem depois). */
     private val radioTick = object : Runnable {
@@ -198,6 +203,7 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         val visibility = if (now == null) View.GONE else View.VISIBLE
         if (station.visibility != visibility) {
             station.visibility = visibility
+            layoutHome(now != null)
             keepOpen()
         }
         if (now == null) return
@@ -215,11 +221,11 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
     }
 
     private fun applyTheme() {
-        // A barra fica sobre o vídeo de outro app: preenchimento translúcido com um contorno do tom oposto
-        tabShape.setColor(if (night) 0x66FFFFFF else 0x66111111)
-        tabShape.setStroke(px(1), if (night) 0x66000000 else 0x66FFFFFF)
         // O mesmo desenho do controle de volume do Rumo: as cores saem da paleta do app
         val p = if (night) Night else Day
+        // A aba fica sobre outro app, claro ou escuro: o contorno e o ícone têm o tom oposto ao do fundo
+        tabShape.setColor(p.surface.toArgb())
+        tabShape.setStroke(px(1), p.text.toArgb())
         cardShapes.forEach {
             it.setColor(p.surface.toArgb())
             it.setStroke(px(1), p.line.toArgb())
@@ -229,6 +235,9 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         buttonShapes.forEach { it.setColor(p.surface2.toArgb()) }
         texts.forEach { (view, color) -> view.setTextColor(color(p).toArgb()) }
         icons.forEach { it.color = p.text.toArgb() }
+        playShape.setColor(p.accent.toArgb())
+        playIcon.color = p.onAccent.toArgb()
+        radioIcon.color = p.accentInk.toArgb()
     }
 
     private fun px(value: Int) = (value * ctx.resources.displayMetrics.density).roundToInt()
@@ -259,10 +268,15 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         texts.clear()
         icons.clear()
 
-        // A área do toque é mais larga que a barra desenhada
-        val bar = View(ctx).apply { background = tabShape.apply { cornerRadius = px(6).toFloat() } }
+        // A área do toque é um pouco maior que a aba desenhada
+        val round = px(TAB_W / 2).toFloat()
+        val ear = FrameLayout(ctx).apply {
+            background = tabShape.apply { cornerRadii = floatArrayOf(0f, 0f, round, round, round, round, 0f, 0f) }
+            addView(icon(Icons.volume), FrameLayout.LayoutParams(px(20), px(20), Gravity.CENTER))
+            alpha = TAB_ALPHA
+        }
         tab = FrameLayout(ctx).apply {
-            addView(bar, FrameLayout.LayoutParams(px(BAR_W), px(BAR_H), Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = px(BAR_LEFT) })
+            addView(ear, FrameLayout.LayoutParams(px(TAB_W), px(TAB_H), Gravity.START or Gravity.CENTER_VERTICAL))
             layoutParams = FrameLayout.LayoutParams(px(TOUCH_W), px(TOUCH_H))
         }
         dragTab(tab)
@@ -284,39 +298,43 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         val wrap = LinearLayout.LayoutParams.WRAP_CONTENT
         val volume = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
             card()
             // As alturas das linhas do controle do app (44 e 17)
-            addView(level, item(wrap, px(44)))
+            addView(level, item(wrap, px(44)).apply { topMargin = 0 })
             addView(track, item(px(14), px(TRACK_H)))
             addView(range, item(wrap, px(17)))
             addView(button(Icons.plus, 1), item(px(108), px(104)))
             addView(button(Icons.minus, -1), item(px(108), px(104)))
         }
-        val home = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
+        homeLabel = text(HOME_TEXT, MEDIUM) { it.text }.apply { text = "Início" }
+        home = LinearLayout(ctx).apply {
             gravity = Gravity.CENTER
             card()
             contentDescription = "Voltar para a tela inicial do Rumo"
-            addView(icon(Icons.home), LinearLayout.LayoutParams(px(34), px(34)))
-            addView(text(15, MEDIUM) { it.text2 }.apply { text = "Início" }, LinearLayout.LayoutParams(wrap, wrap).apply { topMargin = px(6) })
+            addView(icon(Icons.home), LinearLayout.LayoutParams(px(36), px(36)))
+            addView(homeLabel, LinearLayout.LayoutParams(wrap, wrap))
             setOnClickListener {
                 setOpen(false)
                 goHome()
             }
         }
-        val left = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            addView(volume, LinearLayout.LayoutParams(px(132), wrap))
-            addView(home, LinearLayout.LayoutParams(px(132), px(HOME_H)).apply { topMargin = px(GAP) })
-        }
         station = buildStation()
+        // Sem rádio, o Início fica embaixo, ao lado do volume, e o espaço vazio acima dele fecha o controle
+        val right = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
+            addView(station, LinearLayout.LayoutParams(px(STATION_W), 0, 1f).apply { bottomMargin = px(GAP) })
+            addView(home, LinearLayout.LayoutParams(px(STATION_W), px(HOME_H)))
+            setOnClickListener { if (station.visibility != View.VISIBLE) setOpen(false) }
+        }
+        layoutHome(false)
         panel = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             // O vão entre os cartões também não é toque fora
             isClickable = true
-            addView(left)
-            addView(station, LinearLayout.LayoutParams(px(STATION_W), wrap).apply { leftMargin = px(GAP) })
+            addView(volume, LinearLayout.LayoutParams(px(132), px(PANEL_H)))
+            addView(right, LinearLayout.LayoutParams(wrap, px(PANEL_H)).apply { leftMargin = px(GAP) })
             visibility = View.GONE
         }
 
@@ -332,6 +350,19 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         return view
     }
 
+    /** O Início acompanha a largura do cartão do rádio; sem rádio, vira um cartão pequeno com o nome embaixo do ícone. */
+    private fun layoutHome(withStation: Boolean) {
+        home.orientation = if (withStation) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        homeLabel.layoutParams = (homeLabel.layoutParams as LinearLayout.LayoutParams).apply {
+            leftMargin = if (withStation) px(14) else 0
+            topMargin = if (withStation) 0 else px(6)
+        }
+        home.layoutParams = home.layoutParams.apply {
+            width = px(if (withStation) STATION_W else HOME_ALONE)
+            height = px(if (withStation) HOME_H else HOME_ALONE)
+        }
+    }
+
     private fun goHome() {
         try {
             openRumoIntent(ctx)?.let { ctx.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
@@ -341,8 +372,8 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
     }
 
     /**
-     * O cartão do rádio, com as letras do card da tela inicial: a estação (tocar abre a tela de rádio) e os botões
-     * anterior, parar ou tocar e próxima.
+     * O cartão do rádio, com as letras do card da tela inicial: a estação no meio do espaço que sobra (tocar abre a tela
+     * de rádio) e, embaixo, os botões anterior, parar ou tocar e próxima.
      */
     private fun buildStation(): View {
         fun shape(radius: Int) = GradientDrawable().apply { cornerRadius = px(radius).toFloat() }.also { buttonShapes += it }
@@ -352,12 +383,18 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         }
         stationTitle = line(27, BOLD) { it.text }
         stationDetail = line(18, MEDIUM) { it.text2 }
+        radioIcon = icon(Icons.radio)
+        val badge = FrameLayout(ctx).apply {
+            background = GradientDrawable().apply {
+                cornerRadius = px(22).toFloat()
+                setColor(Night.accentSoft.toArgb())
+            }
+            addView(radioIcon, FrameLayout.LayoutParams(px(40), px(40), Gravity.CENTER))
+        }
         val name = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(px(12), px(12), px(12), px(12))
-            minimumHeight = px(104)
-            background = shape(26)
+            addView(badge, LinearLayout.LayoutParams(px(76), px(76)).apply { bottomMargin = px(12) })
             addView(stationTitle)
             addView(stationDetail, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(6) })
             setOnClickListener {
@@ -365,8 +402,8 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
                 radio?.open()
             }
         }
-        fun button(view: IconView, onClick: () -> Unit) = FrameLayout(ctx).apply {
-            background = shape(26)
+        fun button(view: IconView, back: GradientDrawable = shape(26), onClick: () -> Unit) = FrameLayout(ctx).apply {
+            background = back
             addView(view, FrameLayout.LayoutParams(px(34), px(34), Gravity.CENTER))
             setOnClickListener {
                 onClick()
@@ -375,17 +412,19 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
             }
         }
         playIcon = icon(Icons.play)
+        // Em destaque, como no card da tela inicial
+        playShape = GradientDrawable().apply { cornerRadius = px(26).toFloat() }
         val buttons = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
-            fun add(v: View, left: Int) = addView(v, LinearLayout.LayoutParams(0, px(84), 1f).apply { leftMargin = px(left) })
+            fun add(v: View, left: Int) = addView(v, LinearLayout.LayoutParams(0, px(88), 1f).apply { leftMargin = px(left) })
             add(button(icon(Icons.prev)) { radio?.previous() }, 0)
-            add(button(playIcon) { radio?.playPause() }, 10)
+            add(button(playIcon, playShape) { radio?.playPause() }, 10)
             add(button(icon(Icons.next)) { radio?.next() }, 10)
         }
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             card()
-            addView(name, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            addView(name, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(buttons, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = px(10) })
             visibility = View.GONE
         }
@@ -412,7 +451,10 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         }
     }
 
-    /** Para a direita abre o controle; para cima ou para baixo arrasta a aba. Um toque sem arrastar não faz nada. */
+    /**
+     * Para cima ou para baixo arrasta a aba; todo o resto abre o controle: um arraste curto para a direita, na hora, e
+     * um toque, ao soltar, mesmo que o dedo escorregue. O alertas.log anota no que deu cada toque.
+     */
     @SuppressLint("ClickableViewAccessibility")
     private fun dragTab(view: View) {
         val slop = ViewConfiguration.get(ctx).scaledTouchSlop
@@ -433,7 +475,6 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
                     startY = p.y
                     moving = false
                     done = false
-                    // Onde o toque pegou: se a beirada da tela falhar, o alertas.log mostra a partir de onde funciona
                     log("volume: toque na aba em x=${e.rawX.roundToInt()}")
                 }
                 MotionEvent.ACTION_MOVE -> when {
@@ -445,13 +486,21 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
                     }
                     dx > px(SWIPE) && dx > abs(dy) -> {
                         done = true
+                        log("volume: a aba abriu com o arraste")
                         setOpen(true)
                     }
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> when {
-                    moving -> prefs.edit().putFloat(PREF_Y, BubblePlace.toFraction(p.y, screenHeight() - px(TOUCH_H))).apply()
-                    // Um toque simples também abre: perto da beirada o arraste nem sempre é reconhecido
-                    !done && e.actionMasked == MotionEvent.ACTION_UP && abs(dx) <= slop * 2 && abs(dy) <= slop * 2 -> setOpen(true)
+                    done -> {}
+                    moving -> {
+                        prefs.edit().putFloat(PREF_Y, BubblePlace.toFraction(p.y, screenHeight() - px(TOUCH_H))).apply()
+                        log("volume: a aba mudou de lugar (${dy.roundToInt()} px)")
+                    }
+                    e.actionMasked == MotionEvent.ACTION_UP -> {
+                        log("volume: a aba abriu com o toque (dedo andou ${dx.roundToInt()}, ${dy.roundToInt()} px)")
+                        setOpen(true)
+                    }
+                    else -> log("volume: o Android cancelou o toque na aba")
                 }
             }
             true
@@ -466,21 +515,30 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         /** Lugar da aba na altura da tela, de 0 a 1 (entra no backup). */
         const val PREF_Y = "volume_tab_y"
         const val DEFAULT_Y = 0.5f
-        /** A aba fica afastada da beirada: nos primeiros pixels o toque do multimídia falha. */
-        const val TOUCH_W = 72
-        const val BAR_LEFT = 28
+        /**
+         * A área que aceita o toque, só um pouco maior que o desenho para tapar o mínimo do app de baixo. Encosta na
+         * beirada: no multimídia o toque responde desde o primeiro pixel, e quase todos caem antes dos 30.
+         */
+        const val TOUCH_W = 36
+        const val TOUCH_H = 120
+        const val TAB_W = 28
+        const val TAB_H = 96
+        /** Opacidade da aba, para o app de baixo aparecer através dela. */
+        const val TAB_ALPHA = 0.2f
         const val PANEL_LEFT = 24
-        const val TOUCH_H = 200
-        const val BAR_W = 10
-        const val BAR_H = 140
+        /** Altura do controle: o cartão do volume e a coluna do rádio com o Início fecham juntos. */
+        const val PANEL_H = 452
         const val TRACK_H = 110
-        /** Quanto o dedo anda para a direita para abrir, como no menu do Rumo. */
-        const val SWIPE = 56
+        /** Quanto o dedo anda para a direita para abrir sem esperar soltar. */
+        const val SWIPE = 16
         const val HIDE_MS = 4_000L
         const val HIDE_RADIO_MS = 6_000L
         const val RADIO_EVERY_MS = 500L
-        const val STATION_W = 290
+        const val STATION_W = 300
         const val HOME_H = 88
+        /** Lado do cartão do Início sem rádio. */
+        const val HOME_ALONE = 116
+        const val HOME_TEXT = 20
         /** Vão entre os cartões do controle. */
         const val GAP = 12
         const val REPEAT_AFTER_MS = 400L

@@ -502,24 +502,30 @@ body.kiosk .frame{border-radius:0;box-shadow:none}
 .night-alert .ic{width:44px;height:44px}
 .night-alert.alarm{color:#e5484d}
 .night-bot{text-align:center;font-size:20px;color:#5f4618}
-.vtab{position:absolute;left:0;top:50%;transform:translateY(-50%);width:72px;height:200px;background:none;border:0;padding:0;touch-action:none;cursor:pointer}
-.vtab::after{content:'';position:absolute;left:28px;top:30px;width:10px;height:140px;border-radius:6px;background:rgba(255,255,255,.4);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.vtab{position:absolute;left:0;top:50%;transform:translateY(-50%);width:36px;height:120px;color:var(--text);background:none;border:0;padding:0;touch-action:none;cursor:pointer}
+.vtab span{position:absolute;left:0;top:12px;width:28px;height:96px;border-radius:0 14px 14px 0;background:var(--surface);border:1px solid var(--text);opacity:.2;display:grid;place-items:center}
+.vtab .ic{width:20px;height:20px}.vtab .ic path:first-child{fill:currentColor}
 .vol.edge{left:24px}
 /* Na aba por cima do Android Auto, cartões separados: o volume, o Início e, com o rádio tocando, a estação */
-.vol.edge{width:auto;flex-direction:row;align-items:flex-start;gap:12px;background:none;border:0;padding:0;box-shadow:none}
+.vol.edge{width:auto;flex-direction:row;align-items:stretch;gap:12px;background:none;border:0;padding:0;box-shadow:none}
 .vol-card{background:var(--surface);border:1px solid var(--line);border-radius:28px;padding:12px}
-.vol-left{display:flex;flex-direction:column;gap:12px;width:132px}
-.vol-home{height:88px;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
-.vol-home .ic{width:34px;height:34px}
-.vol .vol-home small{font-size:15px;color:var(--text-2)}
-.vol-col{display:flex;flex-direction:column;align-items:center;gap:10px}
-.vol:not(.edge) .vol-left,.vol:not(.edge) .vol-col{display:contents}
-.vol-st{width:290px;display:flex;flex-direction:column;gap:10px}
-.vol-name{min-height:104px;border:0;border-radius:26px;background:var(--surface-2);color:var(--text);padding:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center}
+.vol-right{display:flex;flex-direction:column;justify-content:flex-end;gap:12px}
+.vol-home{width:300px;height:88px;color:var(--text);display:flex;align-items:center;justify-content:center;gap:14px}
+.vol-home .ic{width:36px;height:36px}
+.vol .vol-home small{font-size:20px;color:var(--text)}
+.vol-home.alone{width:116px;height:116px;flex-direction:column;gap:6px}
+.vol-col{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.vol.edge .vol-col{width:132px;height:452px}
+.vol:not(.edge) .vol-col{display:contents}
+.vol-st{width:300px;flex:1;display:flex;flex-direction:column;gap:10px}
+.vol-name{flex:1;border:0;background:none;color:var(--text);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center}
+.vol-name i{width:76px;height:76px;border-radius:22px;background:var(--accent-soft);color:var(--accent-ink);display:grid;place-items:center;margin-bottom:6px}
+.vol-name i .ic{width:40px;height:40px}
 .vol-name b{font-size:27px;line-height:1.1}
 .vol .vol-name small{font-size:18px;color:var(--text-2)}
 .vol-btns{display:flex;gap:10px}
-.vol-btns .vol-b{width:auto;flex:1;height:84px}
+.vol-btns .vol-b{width:auto;flex:1;height:88px}
+.vol-btns .vol-b.play{background:var(--accent);color:var(--on-accent)}
 .vol-btns .vol-b .ic{width:34px;height:34px}
 .aa{position:absolute;inset:0;z-index:35;background:radial-gradient(ellipse at 50% 40%,#1d232c,#0a0c0f 70%);color:#e9edf2;
   display:grid;place-items:center;text-align:center;padding:40px;animation:fade .25s ease}
@@ -970,11 +976,11 @@ body.embed .app{padding-block:8px;gap:8px}
         </div>
         <div class="vol" id="vol" hidden></div>
         <div class="aa" id="aa" hidden>
-          <button class="vtab" id="vtab" aria-label="Volume (toque ou arraste para a direita)" data-act="vol-tap" hidden></button>
+          <button class="vtab" id="vtab" aria-label="Volume (toque ou arraste para a direita)" data-act="vol-tap" hidden><span id="vtabEar"></span></button>
           <div class="aa-in">
             <svg class="ic"><use href="#i-cast"/></svg>
             <h3>Android Auto em primeiro plano</h3>
-            <p>Simulação. No aparelho, o app do Android Auto ocupa a tela inteira e cuida da navegação. Aqui o Rumo fica em silêncio. Por cima dele, só o que você ligar em Configurações: o balão do radar e a aba de volume (a barra perto da borda esquerda; toque ou arraste para a direita). Com o rádio tocando, a aba mostra também a estação, com anterior, parar e próxima.</p>
+            <p>Simulação. No aparelho, o app do Android Auto ocupa a tela inteira e cuida da navegação. Aqui o Rumo fica em silêncio. Por cima dele, só o que você ligar em Configurações: o balão do radar e a aba de volume (na borda esquerda; toque ou arraste para a direita). Com o rádio tocando, a aba mostra também a estação, com anterior, parar e próxima.</p>
             <button class="btn-soft press" data-act="aa-close">Voltar ao Rumo</button>
           </div>
         </div>
@@ -1601,7 +1607,7 @@ function alarmLoop() {
 
 
 /* Android Auto (simulado) */
-function openAA() { closeSheet(); closeMenus(); state.aa = true; $('#aa').hidden = false; $('#vtab').hidden = !settings.volTab; markDock(); }
+function openAA() { closeSheet(); closeMenus(); state.aa = true; $('#aa').hidden = false; $('#vtab').hidden = !settings.volTab; $('#vtabEar').innerHTML = ic('volume'); markDock(); }
 function closeAA() { state.tabPaused = false; state.aa = false; $('#aa').hidden = true; markDock(); }
 
 /* ================================================================
@@ -2561,7 +2567,7 @@ function settingsMain() {
         <button class="btn-pill press ${settings.obdBg !== false ? 'primary' : ''}" data-act="obd-bg">${settings.obdBg !== false ? 'Ligado' : 'Desligado'}</button></div>
     </div>
     <div class="st-col"><div class="scard"><h3>Sistema</h3>
-      <div class="srow"><div><b>Volume por cima do Android Auto</b><small>Uma barra fina perto da borda esquerda: toque ou arraste para a direita para abrir, ou arraste para cima e para baixo para mudar o lugar. Os toques em volta dela não chegam ao app de baixo.</small></div>
+      <div class="srow"><div><b>Volume por cima do Android Auto</b><small>Uma aba estreita e quase transparente na borda esquerda: toque ou arraste para a direita para abrir, ou arraste para cima e para baixo para mudar o lugar. Os toques em volta dela não chegam ao app de baixo.</small></div>
         <button class="btn-pill press ${settings.volTab ? 'primary' : ''}" data-act="vol-tab">${settings.volTab ? 'Ligado' : 'Desligado'}</button></div>
       <div class="srow"><div><b>Reiniciar o Android</b><small>Reinicia o Android do aparelho (como desligar e ligar). Funciona só com o carro parado.</small></div>
         <button class="btn-pill press ${state.armed === 'reboot' ? 'primary' : ''}" data-act="reboot">${state.armed === 'reboot' ? 'Toque de novo' : 'Reiniciar'}</button></div>
@@ -2701,19 +2707,19 @@ let volTimer = null;
 function closeVol() { state.volOpen = false; $('#vol').hidden = true; clearTimeout(volTimer); }
 function renderVol() {
   const st = tabStation(), card = state.aa ? ' vol-card' : '';
-  $('#vol').innerHTML = `<div class="vol-left"><div class="vol-col${card}"><div class="vol-n" id="volN">${state.vol}</div>
+  $('#vol').innerHTML = `<div class="vol-col${card}"><div class="vol-n" id="volN">${state.vol}</div>
     <div class="vol-bar"><i id="volBar" style="height:${state.vol / 30 * 100}%"></i></div><small>de 30</small>
     <button class="vol-b" data-vol="1" aria-label="Aumentar o volume">${ic('plus')}</button>
-    <button class="vol-b" data-vol="-1" aria-label="Diminuir o volume">${ic('minus')}</button></div>
-    ${state.aa ? `<button class="vol-card vol-home press" data-act="home" aria-label="Voltar para a tela inicial">${ic('home')}<small>Início</small></button>` : ''}</div>` + (st ? `
-    <div class="vol-st vol-card">
-      <button class="vol-name press" data-act="v-open"><b>${esc(st.title)}</b><small>${esc(st.detail)}</small></button>
+    <button class="vol-b" data-vol="-1" aria-label="Diminuir o volume">${ic('minus')}</button></div>` + (state.aa ? `
+    <div class="vol-right">${st ? `<div class="vol-st vol-card">
+      <button class="vol-name press" data-act="v-open"><i>${ic('radio')}</i><b>${esc(st.title)}</b><small>${esc(st.detail)}</small></button>
       <div class="vol-btns">
         <button class="vol-b press" data-act="v-prev" aria-label="Anterior">${ic('prev')}</button>
-        <button class="vol-b press" data-act="v-play" aria-label="${st.playing ? 'Parar' : 'Tocar'}">${ic(st.playing ? 'pause' : 'play')}</button>
+        <button class="vol-b play press" data-act="v-play" aria-label="${st.playing ? 'Parar' : 'Tocar'}">${ic(st.playing ? 'pause' : 'play')}</button>
         <button class="vol-b press" data-act="v-next" aria-label="Próxima">${ic('next')}</button>
       </div>
-    </div>` : '');
+    </div>` : ''}
+    <button class="vol-card vol-home press${st ? '' : ' alone'}" data-act="home" aria-label="Voltar para a tela inicial">${ic('home')}<small>Início</small></button></div>` : '');
 }
 /* A estação da aba: só sobre o Android Auto, com o rádio tocando (ou parado pelo botão dela) */
 function tabStation() {
@@ -2895,13 +2901,13 @@ stage.addEventListener('pointerdown', e => {
    numa favorita abre o menu dela */
 let drag = null, lp = null, swipe = null;
 stage.addEventListener('pointerdown', e => {
-  if (e.target.closest('#dock, #vtab')) drag = { x: e.clientX, opened: false };
+  if (e.target.closest('#dock, #vtab')) drag = { x: e.clientX, opened: false, min: e.target.closest('#vtab') ? 16 : 56 };
   if (e.target.closest('#stackCard')) swipe = { x: e.clientX, done: false };
   const fav = e.target.closest('.fav[data-fav]');
   if (fav) lp = { x: e.clientX, y: e.clientY, t: setTimeout(() => { lp = null; suppressUntil = Date.now() + 500; state.favMenu = +fav.dataset.fav; renderRadioRight(); }, 600) };
 });
 stage.addEventListener('pointermove', e => {
-  if (drag && !drag.opened && (e.clientX - drag.x) / stageScale > 56) { drag.opened = true; suppressUntil = Date.now() + 400; closeMenus(); openVol(); }
+  if (drag && !drag.opened && (e.clientX - drag.x) / stageScale > drag.min) { drag.opened = true; suppressUntil = Date.now() + 400; closeMenus(); openVol(); }
   if (swipe && !swipe.done && carLive() && Math.abs(e.clientX - swipe.x) / stageScale > 56) {
     swipe.done = true; suppressUntil = Date.now() + 400;
     state.cardPage = e.clientX < swipe.x ? 1 : 0; store.set('cardPage', state.cardPage); renderStack();

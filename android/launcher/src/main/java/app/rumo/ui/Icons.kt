@@ -32,6 +32,8 @@ object Icons {
         s(circle(12f, 12f, 2f)),
     )
     val phone = icon("phone", s(PHONE))
+    // Alto-falante cheio, para continuar legível pequeno e quase transparente na aba de volume
+    val volume = icon("volume", f("M11 5 6 9H2v6h4l5 4V5Z"), s("M15.54 8.46a5 5 0 0 1 0 7.07"), s("M19.07 4.93a10 10 0 0 1 0 14.14"))
     val apps = icon(
         "apps",
         s(rect(3f, 3f, 7f, 7f, 1.5f)), s(rect(14f, 3f, 7f, 7f, 1.5f)),

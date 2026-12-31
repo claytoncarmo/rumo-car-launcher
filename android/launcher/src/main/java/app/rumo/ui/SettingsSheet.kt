@@ -630,7 +630,7 @@ private fun SystemSection(s: HomeState, a: HomeActions) {
     SectionCard("Sistema") {
         SwitchRow(
             "Volume por cima do Android Auto",
-            "Uma barra fina perto da borda esquerda: toque ou arraste para a direita para abrir, ou arraste para cima e " +
+            "Uma aba estreita e quase transparente na borda esquerda: toque ou arraste para a direita para abrir, ou arraste para cima e " +
                 "para baixo para mudar o lugar. Os toques em volta dela não chegam ao app de baixo.",
             s.volumeTab,
         ) { a.setVolumeTab(!s.volumeTab) }
