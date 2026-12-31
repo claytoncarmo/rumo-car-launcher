@@ -49,6 +49,8 @@ class RadarBackgroundService : Service() {
         val theme: ThemeMode,
         /** A aba de volume na borda esquerda. */
         val volume: Boolean,
+        /** O rádio que a aba de volume mostra e comanda. */
+        val tabRadio: TabRadio,
         /** O scanner continua lendo o carro. */
         val car: Boolean,
         /** Velocidade do carro pelo scanner, se lida há pouco; null vale a do GPS. */
@@ -116,7 +118,7 @@ class RadarBackgroundService : Service() {
                 bubble = RadarBubbleController(this, { c.log("[fora da tela] $it") }, ::onRadarMissing).also { it.zoneM = c.zoneM }
             }
             if (c.volume) {
-                volume = VolumeTab(this) { c.log("[fora da tela] $it") }.also { it.show() }
+                volume = VolumeTab(this, c.tabRadio) { c.log("[fora da tela] $it") }.also { it.show() }
                 themeTick.run()
             }
             // Só com a leitura do carro ligada, o GPS não faz falta

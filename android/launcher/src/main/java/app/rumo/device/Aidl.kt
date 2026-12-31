@@ -256,6 +256,9 @@ class SourceInfo(private val onOwner: (String) -> Unit) {
         return classNameOf(Aidl.call(b, IFACE, "getMusicInfo")) ?: ""
     }
 
+    /** Quem toca agora, sem registrar aviso; null sem o serviço. Chamada ao sistema: na thread de chamadas ao rádio. */
+    fun current(): String? = Aidl.service(SERVICE)?.let { classNameOf(Aidl.call(it, IFACE, "getMusicInfo")) }
+
     fun stop() {
         binder?.let { transactCallback(it, "removecallback") }
         binder = null

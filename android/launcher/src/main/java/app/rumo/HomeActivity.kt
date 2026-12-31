@@ -59,6 +59,8 @@ import app.rumo.device.CrashReport
 import app.rumo.device.RadarBackgroundService
 import app.rumo.device.RadarBubble
 import app.rumo.device.RadarBubbleController
+import app.rumo.device.TabRadio
+import app.rumo.device.TabStation
 import app.rumo.device.ObdDevice
 import app.rumo.core.Maintenance
 import app.rumo.core.Odometer
@@ -146,6 +148,7 @@ import app.rumo.ui.MapStart
 import app.rumo.ui.MapStatus
 import app.rumo.ui.RadarPassed
 import app.rumo.ui.Sheet
+import app.rumo.ui.webLine
 import app.rumo.ui.Source
 import app.rumo.ui.ThemeMode
 import app.rumo.ui.Transfer
@@ -300,6 +303,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
     @Volatile private var onScreen = false
     /** Fora da tela: última vez que o carro respondeu (ou a saída da tela), para o celular desistir do scanner. */
     private var carHeardAt = 0L
+    /** O rádio foi parado pelo botão da aba de volume: ela continua mostrando a estação para tocar de novo. */
+    private var pausedByTab = false
     // A passagem pelo radar, para a tela inicial mostrar a velocidade dela pelo mesmo tempo que o balão
     private val passTrack = BubbleTrack()
     private var passJob: Job? = null
@@ -525,6 +530,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
     override fun onStart() {
         super.onStart()
         onScreen = true
+        pausedByTab = false
         prefs.edit().putBoolean(PREF_SESSION_OPEN, true).commit()
         // Ligado no app do rádio online enquanto na tela: os avisos saem por ele
         webPlayer.attach()
@@ -591,7 +597,8 @@ class HomeActivity : ComponentActivity(), HomeActions {
         gps.stop()
         unwatchNetwork()
         alarm(null)
-        webPlayerOrNull?.detach()
+        // Com a aba de volume e o rádio online tocando, a ligação fica: a aba mostra a estação e a comanda
+        if (!(volumeTabOn() && webPlaying())) webPlayerOrNull?.detach()
         saveDiary()
         saveTankSamples()
         obdLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
@@ -605,6 +612,69 @@ class HomeActivity : ComponentActivity(), HomeActions {
         super.onStop()
     }
 
+    /** A aba de volume por cima de outros apps (no celular o volume tem botões). */
+    private fun volumeTabOn() = !BuildConfig.PHONE && state.volumeTab && RadarBubble.allowed(this)
+
+    /** O rádio visto pela aba de volume, com o Rumo fora da tela. */
+    private val tabRadio = object : TabRadio {
+        override fun refresh() {
+            // Parado pela aba: a estação fica, sem perguntar de novo (o aparelho diria outra fonte)
+            if (pausedByTab) return
+            // O rádio online avisa sozinho quando para; tocando, a fonte é ele
+            if (webPlaying()) {
+                state.source = Source.WEB
+                return
+            }
+            lifecycleScope.launch {
+                // Abrir o Android Auto pelo Rumo marca a fonte como ele mesmo com o FM ainda tocando: pergunta ao aparelho
+                val name = withContext(radioIpc) { sourceInfo.current() }
+                if (name != null && audioOwnerOf(name) != null) {
+                    lastRawOwner = name
+                    applyAudioOwner(name)
+                } else if (radioControl.connected && !state.radioMuted && state.source != Source.WEB) {
+                    // O serviço do rádio morre quando o Android Auto toma o som: vivo e sem mudo, o FM toca
+                    state.source = Source.RADIO
+                }
+                if (state.source == Source.RADIO) refreshRadio()
+            }
+        }
+
+        override fun station(): TabStation? {
+            // Tela encerrada pelo Android: não há mais quem comande o rádio
+            if (isDestroyed) return null
+            val web = state.source == Source.WEB
+            if (!web && state.source != Source.RADIO) return null
+            val playing = if (web) webPlaying() else !state.radioMuted && (radioControl.connected || lastRawOwner != "")
+            // Parado pelo botão da aba, continua à vista para tocar de novo
+            if (!playing && !pausedByTab) return null
+            if (web) return TabStation(state.web.station?.name ?: "Rádio online", webLine(state.web), playing)
+            val radio = state.radio
+            val line = if (playing) Favorites.line(state.favorites, radio?.khz, radio?.text) else "Rádio parado"
+            return TabStation(radio?.khz?.let(::formatRadioFreq) ?: "Rádio", line, playing)
+        }
+
+        override fun previous() = mediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
+
+        override fun playPause() {
+            val playing = station()?.playing == true
+            pausedByTab = playing
+            // Parar o FM que o Rumo não ligou (o app de rádio do aparelho): o play do card só ligaria nele. Liga no
+            // serviço do rádio e solta, que é o que o cala
+            if (playing && state.source == Source.RADIO && !radioControl.connected) {
+                lifecycleScope.launch {
+                    ensureRadio()
+                    setRadioMuted(true)
+                }
+            } else {
+                mediaKey(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            }
+        }
+
+        override fun next() = mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
+
+        override fun open() = start(Intent(this@HomeActivity, HomeActivity::class.java).putExtra(EXTRA_OPEN_RADIO, true))
+    }
+
     /**
      * O que continua com o Rumo fora da tela (o Android Auto na frente), num serviço em primeiro plano que para quando
      * ele volta: os bipes de "acima do limite", o balão do radar, a aba de volume e a leitura do carro. Sem os dados do mapa não há radar; o que
@@ -615,8 +685,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         val beeps = state.radarBackground && d != null
         val bubble = state.radarBubble && d != null && RadarBubble.allowed(this)
         val car = state.obdBackground && obd.running
-        // No celular o volume tem botões
-        val volume = !BuildConfig.PHONE && state.volumeTab && RadarBubble.allowed(this)
+        val volume = volumeTabOn()
         if (isChangingConfigurations || !(beeps || bubble || volume || car)) {
             obd.stop()
             return
@@ -633,7 +702,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
                 this,
                 RadarBackgroundService.Config(
                     data = d, zoneM = state.radarZoneM, marginKmh = state.radarMarginKmh,
-                    beeps = beeps, bubble = bubble, theme = state.theme, volume = volume, car = car, carSpeed = ::carSpeedFresh, onRefused = refused, log = alertLog::add,
+                    beeps = beeps, bubble = bubble, theme = state.theme, volume = volume, tabRadio = tabRadio, car = car, carSpeed = ::carSpeedFresh, onRefused = refused, log = alertLog::add,
                     onMissing = { setRadarDisabled(it, true) },
                 ),
             )
@@ -919,8 +988,15 @@ class HomeActivity : ComponentActivity(), HomeActions {
             keyLog("Início: o Android pediu a tela inicial")
             return
         }
-        state.sheet = Sheet.NONE
         state.volumeOpen = false
+        // O nome da estação, tocado na aba de volume
+        if (!intent.getBooleanExtra(EXTRA_OPEN_RADIO, false)) {
+            state.sheet = Sheet.NONE
+            return
+        }
+        // A tela abre na banda que está tocando: abrir na outra trocaria de rádio
+        if (state.source == Source.RADIO) setRadioBand(RadioBand.FM)
+        openRadioScreen()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
@@ -3025,6 +3101,7 @@ class HomeActivity : ComponentActivity(), HomeActions {
         /** Balão do radar por cima dos outros apps, e a leitura do carro com o Rumo fora da tela. */
         const val PREF_RADAR_BUBBLE = "radar_bubble"
         const val PREF_VOLUME_TAB = "volume_tab"
+        const val EXTRA_OPEN_RADIO = "open_radio"
         const val PREF_OBD_BACKGROUND = "obd_background"
         const val CAR_GIVE_UP_MS = 10 * 60_000L
         /** Bipes de radar com o Rumo fora da tela. */
