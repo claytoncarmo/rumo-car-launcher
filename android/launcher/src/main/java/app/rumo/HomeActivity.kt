@@ -165,6 +165,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.lang.ref.WeakReference
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -246,6 +247,11 @@ class HomeActivity : ComponentActivity(), HomeActions {
     private var probeJob: Job? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private var savedAt = 0L
+    // Uma cópia só da tela (ver onCreate)
+    private var fromHome = false
+    private var discarded = false
+    private var replaced = false
+    private var alertedOwner: String? = null
     private val sourceInfo = SourceInfo { name ->
         runOnUiThread {
             // Um som do Rumo ou do app do online (aviso) na frente: o rádio do aparelho não está tocando (o play do card
@@ -364,6 +370,20 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // O Android 9 guarda a tela inicial numa pilha à parte: aberto de outro jeito (ícone, por exemplo), o Rumo ganhava
+        // uma segunda cópia, e as duas disputavam o scanner e o rádio. Vale uma só
+        val home = intent?.hasCategory(Intent.CATEGORY_HOME) == true
+        val other = current?.get()?.takeUnless { it.isDestroyed || it.isFinishing }
+        if (other != null && other.fromHome && !home) {
+            // Já existe a tela inicial: é ela que vem para a frente, com o que foi pedido
+            discarded = true
+            openRumoIntent(this)?.let { startActivity(it.putExtras(intent)) }
+            finishAndRemoveTask()
+            return
+        }
+        other?.retire()
+        current = WeakReference(this)
+        fromHome = home
         // Backup escolhido na tela anterior: aplica antes de ler as configurações abaixo
         val restoreNote = applyPendingRestore()
         // Fechou com erro: o relatório vai para a pasta Rumo e o pendrive, com os últimos comandos do rádio
@@ -606,15 +626,17 @@ class HomeActivity : ComponentActivity(), HomeActions {
         alarm(null)
         // Com a aba de volume e o rádio online tocando, a ligação fica: a aba mostra a estação e a comanda
         if (!(volumeTabOn() && webPlaying())) webPlayerOrNull?.detach()
-        saveDiary()
-        saveTankSamples()
+        if (!replaced) {
+            saveDiary()
+            saveTankSamples()
+        }
         obdLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
         perfLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
         drivingLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
         cancelObdSearch?.invoke()
         state.radar = null
         loggedGps = null
-        startBackground()
+        if (!replaced) startBackground()
         alertLog.add("tela: Rumo saiu da tela")
         alertLog.copyTo(this, getExternalFilesDirs(null).drop(1).filterNotNull())
         super.onStop()
@@ -687,9 +709,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
         override fun playPause() {
             val playing = station()?.playing == true
             pausedByTab = playing
-            // Parar o FM que o Rumo não ligou (o app de rádio do aparelho): o play do card só ligaria nele. Liga no
-            // serviço do rádio e solta, que é o que o cala
-            if (playing && state.source == Source.RADIO && !radioControl.connected) {
+            // O botão mostrava "parar", então para, sem a dúvida do play do card (o sourceinfo responde vazio até com o
+            // rádio tocando). Sem o Rumo ligado no serviço do rádio, liga e solta, que é o que o cala
+            if (playing && state.source == Source.RADIO) {
                 lifecycleScope.launch {
                     ensureRadio()
                     setRadioMuted(true)
@@ -701,7 +723,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
 
         override fun next() = mediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
 
-        override fun open() = start(Intent(this@HomeActivity, HomeActivity::class.java).putExtra(EXTRA_OPEN_RADIO, true))
+        override fun open() {
+            openRumoIntent(this@HomeActivity)?.let { start(it.putExtra(EXTRA_OPEN_RADIO, true)) }
+        }
     }
 
     /**
@@ -778,7 +802,25 @@ class HomeActivity : ComponentActivity(), HomeActions {
         refreshWebRadioApp(fetch = false)
     }
 
+    /** Outra cópia vai assumir: larga já o que só pode ter um dono (o scanner e a medição) e fecha. */
+    private fun retire() {
+        replaced = true
+        if (obd.running) {
+            obd.stop()
+            saveDiary()
+            saveTankSamples()
+        }
+        perf?.stop()
+        alertLog.add("tela: cópia antiga do Rumo fechada")
+        finishAndRemoveTask()
+    }
+
     override fun onDestroy() {
+        // A cópia descartada no começo não chegou a ligar em nada
+        if (discarded) {
+            super.onDestroy()
+            return
+        }
         stopKeyTest()
         sheetBubble?.close()
         // A leitura do carro (que pode ter ficado ligada fora da tela) é desta tela e acaba com ela
@@ -1548,7 +1590,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
         }
         if (state.source == Source.RADIO && keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
             // O sourceinfo informa vazio quando o rádio não está tocando
-            if (radioPlayStarts(state.radioMuted, lastRawOwner, radioControl.connected)) radio(RadioCmd.Play) else setRadioMuted(true)
+            val starts = radioPlayStarts(state.radioMuted, lastRawOwner, radioControl.connected)
+            alertLog.add("rádio: botão parar/tocar vai ${if (starts) "tocar" else "parar"} (mudo ${state.radioMuted}, " +
+                "aparelho informa \"$lastRawOwner\", ligado no serviço ${radioControl.connected})")
+            if (starts) radio(RadioCmd.Play) else setRadioMuted(true)
             return
         }
         if (state.source == Source.RADIO && state.favorites.isNotEmpty()) {
@@ -1585,7 +1630,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
         state.radioMuted = on
         prefs.edit().putBoolean(PREF_RADIO_MUTED, on).apply()
         lifecycleScope.launch {
-            radioLog(withContext(Dispatchers.IO) { radioControl.mute(on) })
+            val muted = withContext(Dispatchers.IO) { radioControl.mute(on) }
+            radioLog(muted)
+            alertLog.add("rádio: ${if (on) "parar" else "tocar"}, $muted")
             // O mudo do fmradio sozinho não calou o rádio no aparelho. O serviço do rádio só existe enquanto o Rumo
             // está ligado nele (ao atualizar o app ele morre e o rádio cala): soltar a ligação o encerra. Para voltar,
             // o play liga de novo (ensureRadio), o que põe o rádio para tocar.
@@ -3083,6 +3130,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
      * quando o sourceinfo responder vazio ao abrir, é ele que vale.
      */
     private fun applyAudioOwner(name: String) {
+        if (name != alertedOwner) {
+            alertedOwner = name
+            alertLog.add("fonte: o aparelho informa \"$name\" (card em ${state.source})")
+        }
         val owner = audioOwnerOf(name) ?: return
         if (state.source == Source.WEB) {
             // Com o rádio online (tocando ou parado pelo play do card), o sourceinfo pode dizer "outro app" (o som sai
@@ -3097,7 +3148,10 @@ class HomeActivity : ComponentActivity(), HomeActions {
         state.source = when (owner) {
             AudioOwner.ZLINK -> Source.ZLINK
             AudioOwner.RADIO -> Source.RADIO
-            AudioOwner.OTHER -> sourceOf(name) ?: Source.OTHER
+            // Vem o pacote ou a classe. Um app que não é de áudio (os ajustes do Android, por exemplo) não tira o card
+            // do rádio, que continua tocando
+            AudioOwner.OTHER -> state.apps.find { name == it.pkg || name.startsWith("${it.pkg}.") }?.let { sourceOf(it.pkg) }
+                ?: if (state.source == Source.RADIO) return else Source.OTHER
         }
         // Outra fonte tocando: o mudo que o Rumo pôs no rádio não pode ficar para depois
         if (state.source != Source.RADIO && state.source != Source.WEB && state.radioMuted) setRadioMuted(false)
@@ -3149,6 +3203,9 @@ class HomeActivity : ComponentActivity(), HomeActions {
         const val HEADLIGHT_EVERY_MS = 2_000L
         const val MEDIA_PROBE_SECONDS = 60
         const val PREF_SOURCE = "last_source"
+        /** A tela em uso: outra que nasça no mesmo processo é uma cópia a mais. */
+        private var current: WeakReference<HomeActivity>? = null
+
         const val RADIO_PKG = "com.hcn.autoradio"
         const val RADIO_EVERY_MS = 1_000L
         const val RADIO_IDLE_EVERY_MS = 5_000L
@@ -3238,4 +3295,15 @@ class HomeActivity : ComponentActivity(), HomeActions {
             hide(WindowInsetsCompat.Type.systemBars())
         }
     }
+}
+
+/**
+ * Traz o Rumo para a frente. No multimídia, como o botão Início: pedido de outro jeito, o Android 9 cria uma segunda
+ * cópia da tela.
+ */
+fun openRumoIntent(context: Context): Intent? = if (BuildConfig.PHONE) {
+    context.packageManager.getLaunchIntentForPackage(context.packageName)
+} else {
+    Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(context.packageName)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

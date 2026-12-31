@@ -14,6 +14,7 @@ import android.os.Looper
 import android.widget.Toast
 import app.rumo.core.Radar
 import app.rumo.BuildConfig
+import app.rumo.openRumoIntent
 import app.rumo.core.RadarAlert
 import app.rumo.core.RadarRoads
 import app.rumo.core.RadarWatch
@@ -256,7 +257,7 @@ class RadarBackgroundService : Service() {
         val manager = getSystemService(NotificationManager::class.java)
         manager?.createNotificationChannel(NotificationChannel(CHANNEL, "Rumo fora da tela", NotificationManager.IMPORTANCE_LOW))
         // Tocar na notificação volta para o Rumo
-        val open = packageManager.getLaunchIntentForPackage(packageName)?.let {
+        val open = openRumoIntent(this)?.let {
             PendingIntent.getActivity(this, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
         return Notification.Builder(this, CHANNEL)
