@@ -44,10 +44,10 @@ interface TabRadio {
 class TabStation(val title: String, val detail: String, val playing: Boolean)
 
 /**
- * A aba de volume por cima de outros apps: uma barra fina e translúcida na borda esquerda. Arrastar dela para a direita
- * abre o controle de volume (o mesmo gesto do menu do Rumo); para cima ou para baixo muda o lugar dela, que fica
+ * A aba de volume por cima de outros apps: uma barra fina e translúcida perto da borda esquerda. Arrastar dela para a
+ * direita (o mesmo gesto do menu do Rumo) ou tocar abre o controle de volume; para cima ou para baixo muda o lugar, que fica
  * guardado. O Android não deixa uma janela só observar o dedo: a área da aba ([TOUCH_W] × [TOUCH_H]) fica com ela, e o
- * app de baixo não recebe toques ali; por isso ela é estreita. O controle aberto fecha sozinho depois de [HIDE_MS] ou
+ * app de baixo não recebe toques ali. O controle aberto fecha sozinho depois de [HIDE_MS] ou
  * com um toque fora dele. Com o rádio tocando, ao lado do volume aparecem a estação (tocar abre a tela de rádio) e os
  * botões anterior, parar ou tocar e próxima ([TabRadio]). Views comuns, como o [RadarBubble]; pede a mesma permissão.
  * Thread principal.
@@ -152,7 +152,7 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
             radioTick.run()
             panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED)
             val center = tabY() + px(TOUCH_H) / 2
-            p.x = px(8)
+            p.x = px(PANEL_LEFT)
             p.y = (center - panel.measuredHeight / 2).coerceIn(0, (screenHeight() - panel.measuredHeight).coerceAtLeast(0))
             keepOpen()
         } else {
@@ -237,7 +237,7 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         // A área do toque é mais larga que a barra desenhada
         val bar = View(ctx).apply { background = tabShape.apply { cornerRadius = px(6).toFloat() } }
         tab = FrameLayout(ctx).apply {
-            addView(bar, FrameLayout.LayoutParams(px(BAR_W), px(BAR_H), Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = px(2) })
+            addView(bar, FrameLayout.LayoutParams(px(BAR_W), px(BAR_H), Gravity.START or Gravity.CENTER_VERTICAL).apply { leftMargin = px(BAR_LEFT) })
             layoutParams = FrameLayout.LayoutParams(px(TOUCH_W), px(TOUCH_H))
         }
         dragTab(tab)
@@ -380,6 +380,8 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
                     startY = p.y
                     moving = false
                     done = false
+                    // Onde o toque pegou: se a beirada da tela falhar, o alertas.log mostra a partir de onde funciona
+                    log("volume: toque na aba em x=${e.rawX.roundToInt()}")
                 }
                 MotionEvent.ACTION_MOVE -> when {
                     done -> {}
@@ -393,8 +395,10 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
                         setOpen(true)
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> if (moving) {
-                    prefs.edit().putFloat(PREF_Y, BubblePlace.toFraction(p.y, screenHeight() - px(TOUCH_H))).apply()
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> when {
+                    moving -> prefs.edit().putFloat(PREF_Y, BubblePlace.toFraction(p.y, screenHeight() - px(TOUCH_H))).apply()
+                    // Um toque simples também abre: perto da beirada o arraste nem sempre é reconhecido
+                    !done && e.actionMasked == MotionEvent.ACTION_UP && abs(dx) <= slop * 2 && abs(dy) <= slop * 2 -> setOpen(true)
                 }
             }
             true
@@ -409,7 +413,10 @@ class VolumeTab(context: Context, private val radio: TabRadio? = null, private v
         /** Lugar da aba na altura da tela, de 0 a 1 (entra no backup). */
         const val PREF_Y = "volume_tab_y"
         const val DEFAULT_Y = 0.5f
-        const val TOUCH_W = 32
+        /** A aba fica afastada da beirada: nos primeiros pixels o toque do multimídia falha. */
+        const val TOUCH_W = 72
+        const val BAR_LEFT = 28
+        const val PANEL_LEFT = 24
         const val TOUCH_H = 200
         const val BAR_W = 10
         const val BAR_H = 140

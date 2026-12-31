@@ -502,9 +502,9 @@ body.kiosk .frame{border-radius:0;box-shadow:none}
 .night-alert .ic{width:44px;height:44px}
 .night-alert.alarm{color:#e5484d}
 .night-bot{text-align:center;font-size:20px;color:#5f4618}
-.vtab{position:absolute;left:0;top:50%;transform:translateY(-50%);width:32px;height:200px;background:none;border:0;padding:0;touch-action:none;cursor:pointer}
-.vtab::after{content:'';position:absolute;left:2px;top:30px;width:10px;height:140px;border-radius:6px;background:rgba(255,255,255,.4);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
-.vol.edge{left:8px}
+.vtab{position:absolute;left:0;top:50%;transform:translateY(-50%);width:72px;height:200px;background:none;border:0;padding:0;touch-action:none;cursor:pointer}
+.vtab::after{content:'';position:absolute;left:28px;top:30px;width:10px;height:140px;border-radius:6px;background:rgba(255,255,255,.4);box-shadow:0 0 0 1px rgba(0,0,0,.4)}
+.vol.edge{left:24px}
 /* Na aba por cima do Android Auto, com o rádio tocando: a estação ao lado do volume */
 .vol.edge.wide{width:auto;flex-direction:row;gap:12px}
 .vol-col{display:flex;flex-direction:column;align-items:center;gap:10px}
@@ -964,11 +964,11 @@ body.embed .app{padding-block:8px;gap:8px}
         </div>
         <div class="vol" id="vol" hidden></div>
         <div class="aa" id="aa" hidden>
-          <button class="vtab" id="vtab" aria-label="Volume (arraste para a direita)" hidden></button>
+          <button class="vtab" id="vtab" aria-label="Volume (toque ou arraste para a direita)" data-act="vol-tap" hidden></button>
           <div class="aa-in">
             <svg class="ic"><use href="#i-cast"/></svg>
             <h3>Android Auto em primeiro plano</h3>
-            <p>Simulação. No aparelho, o app do Android Auto ocupa a tela inteira e cuida da navegação. Aqui o Rumo fica em silêncio. Por cima dele, só o que você ligar em Configurações: o balão do radar e a aba de volume (a barra na borda esquerda; arraste para a direita). Com o rádio tocando, a aba mostra também a estação, com anterior, parar e próxima.</p>
+            <p>Simulação. No aparelho, o app do Android Auto ocupa a tela inteira e cuida da navegação. Aqui o Rumo fica em silêncio. Por cima dele, só o que você ligar em Configurações: o balão do radar e a aba de volume (a barra perto da borda esquerda; toque ou arraste para a direita). Com o rádio tocando, a aba mostra também a estação, com anterior, parar e próxima.</p>
             <button class="btn-soft press" data-act="aa-close">Voltar ao Rumo</button>
           </div>
         </div>
@@ -2555,7 +2555,7 @@ function settingsMain() {
         <button class="btn-pill press ${settings.obdBg !== false ? 'primary' : ''}" data-act="obd-bg">${settings.obdBg !== false ? 'Ligado' : 'Desligado'}</button></div>
     </div>
     <div class="st-col"><div class="scard"><h3>Sistema</h3>
-      <div class="srow"><div><b>Volume por cima do Android Auto</b><small>Uma barra fina na borda esquerda: arraste para a direita para abrir o volume, ou para cima e para baixo para mudar o lugar. Os toques em cima dela não chegam ao app de baixo.</small></div>
+      <div class="srow"><div><b>Volume por cima do Android Auto</b><small>Uma barra fina perto da borda esquerda: toque ou arraste para a direita para abrir, ou arraste para cima e para baixo para mudar o lugar. Os toques em volta dela não chegam ao app de baixo.</small></div>
         <button class="btn-pill press ${settings.volTab ? 'primary' : ''}" data-act="vol-tab">${settings.volTab ? 'Ligado' : 'Desligado'}</button></div>
       <div class="srow"><div><b>Reiniciar o Android</b><small>Reinicia o Android do aparelho (como desligar e ligar). Funciona só com o carro parado.</small></div>
         <button class="btn-pill press ${state.armed === 'reboot' ? 'primary' : ''}" data-act="reboot">${state.armed === 'reboot' ? 'Toque de novo' : 'Reiniciar'}</button></div>
@@ -2794,6 +2794,7 @@ const ACT = {
   'margin-inc': () => { settings.radarMargin = Math.min(MARGIN.max, settings.radarMargin + 1); applySettings(); renderSheet(); },
   'v-prev': () => tabCommand('m-prev'), 'v-play': () => tabCommand('m-play'), 'v-next': () => tabCommand('m-next'),
   'v-open': () => { closeVol(); closeAA(); openRadio(); },
+  'vol-tap': () => { closeMenus(); openVol(); },
   'vol-tab': () => { settings.volTab = !settings.volTab; applySettings(); renderSheet(); },
   'radar-bubble': () => { settings.radarBubble = !settings.radarBubble; applySettings(); renderSheet(); },
   'obd-bg': () => { settings.obdBg = settings.obdBg === false; applySettings(); renderSheet(); },
