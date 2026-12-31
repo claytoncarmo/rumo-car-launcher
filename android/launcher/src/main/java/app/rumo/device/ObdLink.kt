@@ -6,6 +6,7 @@ import android.bluetooth.BluetoothSocket
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import app.rumo.BuildConfig
 import app.rumo.core.Elm327
 import app.rumo.core.FuelEstimate
 import app.rumo.core.FuelTrip
@@ -85,6 +86,10 @@ class ObdLink(
 
     @Volatile private var thread: Thread? = null
     @Volatile private var socket: BluetoothSocket? = null
+    /** O socket ainda conectando: parar ou reconectar tem de fechá-lo, senão duas tentativas disputam o scanner. */
+    @Volatile private var connecting: BluetoothSocket? = null
+    /** Por que a última tentativa não conectou, para o registro. */
+    private var openError = ""
 
     /** Ajuste do consumo (1,0 = estimativa pura); muda com a calibração. */
     @Volatile var fuelFactor = 1.0
@@ -120,6 +125,7 @@ class ObdLink(
         val t = thread
         thread = null
         t?.interrupt()
+        closeQuietly(connecting)
         closeSocket()
         if (t != null) post(ObdSnapshot(status = ObdStatus.OFF, tripKmPerLiter = trip.kmPerLiter(), tripLiters = trip.liters, tripKm = trip.km))
     }
@@ -131,6 +137,10 @@ class ObdLink(
     private fun closeSocket() {
         val s = socket
         socket = null
+        closeQuietly(s)
+    }
+
+    private fun closeQuietly(s: BluetoothSocket?) {
         try {
             s?.close()
         } catch (e: Exception) {
@@ -175,7 +185,7 @@ class ObdLink(
             if (sock == null) {
                 if (!alive(me)) return
                 // Só o começo de cada série de falhas (e a cada 10ª): o scanner desligado tentaria sem parar
-                if (failures++ % 10 == 0) onEvent("scanner: não conectou (${if (adapter.isEnabled) "não encontrado" else "Bluetooth desligado"}), tentativa ${failures}")
+                if (failures++ % 10 == 0) onEvent("scanner: não conectou (${if (adapter.isEnabled) openError else "Bluetooth desligado"}), tentativa ${failures}")
                 post(snapshot.copyWith(ObdStatus.ERROR, if (adapter.isEnabled) "Scanner não encontrado: ligado na tomada do carro?" else "Bluetooth desligado"))
                 if (!nap(backoff, me)) return
                 backoff = minOf(backoff * 2, 20_000L)
@@ -438,12 +448,18 @@ class ObdLink(
     // ---- Bluetooth ----
 
     private fun open(adapter: BluetoothAdapter, device: BluetoothDevice, me: Thread): BluetoothSocket? {
-        val attempts = listOf<() -> BluetoothSocket>(
-            { device.createInsecureRfcommSocketToServiceRecord(SPP) },
-            { device.createRfcommSocketToServiceRecord(SPP) },
-            // Truque conhecido dos clones ELM327: canal 1 direto, por reflexão
-            { device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType).invoke(device, 1) as BluetoothSocket },
-        )
+        // Os jeitos "seguros" pedem pareamento: no multimídia, que conecta sem parear, o Android respondia com o aviso
+        // de "PIN ou senha incorretos" a cada tentativa. Só com o scanner já pareado (ou no celular, que sabe parear)
+        val bonded = device.bondState == BluetoothDevice.BOND_BONDED
+        val attempts = buildList<() -> BluetoothSocket> {
+            add { device.createInsecureRfcommSocketToServiceRecord(SPP) }
+            if (bonded || BuildConfig.PHONE) {
+                add { device.createRfcommSocketToServiceRecord(SPP) }
+                // Truque conhecido dos clones ELM327: canal 1 direto, por reflexão
+                add { device.javaClass.getMethod("createRfcommSocket", Int::class.javaPrimitiveType).invoke(device, 1) as BluetoothSocket }
+            }
+        }
+        val errors = ArrayList<String>()
         for (make in attempts) {
             if (!alive(me)) return null
             try {
@@ -457,16 +473,23 @@ class ObdLink(
                     } catch (e: Exception) {
                     }
                 }.apply { isDaemon = true; start() }
+                connecting = s
                 try {
                     s.connect()
+                } catch (e: Exception) {
+                    closeQuietly(s)
+                    throw e
                 } finally {
                     watchdog.interrupt()
+                    if (connecting === s) connecting = null
                 }
                 return s
             } catch (e: Exception) {
                 // tenta o próximo jeito
+                errors += "${e.javaClass.simpleName}: ${e.message}"
             }
         }
+        openError = errors.joinToString(" | ") + if (bonded) " (pareado)" else " (sem parear)"
         return null
     }
 
